@@ -1,0 +1,50 @@
+[project]
+name = "sizing-tool"
+dynamic = ["version"]
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.119.0",
+    "pydantic-settings>=2.11.0",
+    "uvicorn>=0.37.0",
+    "databricks-sdk>=0.74.0",
+]
+
+[dependency-groups]
+dev = [
+    "ty>=0.0.12",
+]
+
+[tool.apx.metadata]
+app-name = "sizing-tool"
+app-slug = "sizing_tool"
+app-entrypoint = "sizing_tool.backend.app:app"
+api-prefix = "/api"
+metadata-path = "src/sizing_tool/_metadata.py"
+
+[tool.apx.ui]
+root = "src/sizing_tool/ui"
+
+[build-system]
+requires = ["hatchling", "uv-dynamic-versioning>=0.7.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "uv-dynamic-versioning"
+
+[tool.uv-dynamic-versioning]
+vcs = "git"
+fallback-version = "0.0.0"
+
+[tool.hatch.build.hooks.version]
+path = "src/sizing_tool/_version.py"
+template = '''
+version = "{version}"
+'''
+
+[tool.hatch.build]
+artifacts = ["src/sizing_tool/__dist__", "src/sizing_tool/_metadata.py"]
+
+[tool.ty.src]
+exclude = [".claude", ".build", ".venv"]

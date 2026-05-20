@@ -1,0 +1,24 @@
+bundle:
+  name: sizing-tool
+
+sync:
+  include:
+    - .build
+
+artifacts:
+  default:
+    build: apx build
+
+resources:
+  apps:
+    sizing-tool-app:
+      name: "sizing-tool"
+      description: "sizing-tool created with apx"
+      source_code_path: ./.build
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      profile: fe-vm-shreya-serverless

@@ -1,0 +1,1 @@
+command: ["uvicorn", "sizing_tool.backend.app:app", "--workers", "2"]

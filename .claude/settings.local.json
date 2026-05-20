@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(/Users/shreya.gupta/.local/bin/apx dev *)",
+      "Skill(fe-google-tools:google-docs)",
+      "Bash(python3 /Users/shreya.gupta/.vibe/marketplace/plugins/fe-google-tools/skills/google-auth/resources/router.py google-docs)",
+      "mcp__github__get_file_contents"
+    ]
+  }
+}
