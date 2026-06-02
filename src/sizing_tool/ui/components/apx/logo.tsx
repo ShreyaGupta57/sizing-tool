@@ -10,12 +10,12 @@ export function Logo({ to = "/", className = "", showText = true }: LogoProps) {
   const content = (
     <div className={`flex items-center gap-2 ${className}`}>
       <img
-        src="/logo.svg"
-        alt="logo"
-        className="h-6 w-6 text-primary border border-primary rounded-sm"
+        src="/barclays-logo.png"
+        alt="Barclays"
+        className="h-7 w-7 object-contain"
       />
       {showText && (
-        <span className="font-semibold text-lg">{__APP_NAME__}</span>
+        <span className="font-semibold text-lg">Barclays Sizing Tool</span>
       )}
     </div>
   );

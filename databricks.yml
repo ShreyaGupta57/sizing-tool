@@ -1,6 +1,34 @@
 bundle:
   name: sizing-tool
 
+# ---------------------------------------------------------------------------
+# Deployer-supplied variables. Override per deployment with one of:
+#
+#   # CLI flags
+#   databricks bundle deploy -p <profile> \
+#     --var="warehouse_id=01abc..." \
+#     --var="pricing_catalog=main" \
+#     --var="pricing_schema=sizing_tool"
+#
+#   # Or environment variables
+#   export BUNDLE_VAR_warehouse_id=01abc...
+#   databricks bundle deploy -p <profile>
+#
+# Only `warehouse_id` is mandatory — the rest have safe defaults.
+# ---------------------------------------------------------------------------
+variables:
+  warehouse_id:
+    description: "ID of a SQL Warehouse the app can use to read pricing tables."
+  pricing_catalog:
+    description: "Unity Catalog catalog that holds the pricing tables."
+    default: "main"
+  pricing_schema:
+    description: "UC schema (inside pricing_catalog) for pricing tables."
+    default: "sizing_tool"
+  database_instance_name:
+    description: "Lakebase database instance name used by the app."
+    default: "sizing-tool"
+
 sync:
   include:
     - .build
@@ -10,15 +38,28 @@ artifacts:
     build: apx build
 
 resources:
+  database_instances:
+    sizing-tool-db:
+      name: ${var.database_instance_name}
+      capacity: "CU_1"
   apps:
     sizing-tool-app:
       name: "sizing-tool"
       description: "sizing-tool created with apx"
       source_code_path: ./.build
+      resources:
+        - name: "db"
+          database:
+            database_name: "databricks_postgres"
+            instance_name: ${resources.database_instances.sizing-tool-db.name}
+            permission: "CAN_CONNECT_AND_CREATE"
+        - name: "sql_warehouse"
+          description: "Used by the app to read pricing tables from Unity Catalog."
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: "CAN_USE"
 
 targets:
   dev:
     mode: development
     default: true
-    workspace:
-      profile: fe-vm-shreya-serverless

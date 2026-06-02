@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <!-- Approximation of the Barclays spread-eagle mark in Barclays Cyan (#00AEEF).
+       For the official registered brand asset, replace this file with the
+       Barclays-supplied SVG/PNG from Brand Central. -->
+  <g fill="#00AEEF">
+    <!-- Body / lower torso -->
+    <path d="M100 158c-9 0-15-3-17-7-2-4 0-9 6-12l-6-3c-5-3-7-7-5-12 2-4 8-6 17-6h0c10 0 16 2 17 6 2 5 0 9-5 12l-6 3c6 3 8 8 6 12-2 4-8 7-17 7z"/>
+    <!-- Right wing (raised, fan-shaped) -->
+    <path d="M118 102c2-9 8-16 18-23 12-9 26-15 38-15 4 0 5 3 3 7-5 9-15 17-29 24 11-1 22 0 28 4 4 3 3 7-3 9-11 4-26 4-39 1-9-2-14-3-16-7z"/>
+    <!-- Left wing (lower, sweeping) -->
+    <path d="M82 102c-2-9-8-16-18-23-12-9-26-15-38-15-4 0-5 3-3 7 5 9 15 17 29 24-11-1-22 0-28 4-4 3-3 7 3 9 11 4 26 4 39 1 9-2 14-3 16-7z"/>
+    <!-- Head turned right with hooked beak -->
+    <path d="M100 75c-6 0-11-2-13-6-2-5 0-11 5-15 4-3 9-4 14-3l8-5c2-1 4 0 4 2l-1 6 5 1c2 1 2 4 0 5l-5 2 1 3c1 3-1 5-4 5l-7-1c-2 4-5 6-7 6z"/>
+    <!-- Tail feathers -->
+    <path d="M100 162c5 8 12 14 19 17 2 1 4-1 3-3l-5-12c5 2 11 3 16 2 2 0 3-2 1-4l-7-7-27 7z"/>
+    <path d="M100 162c-5 8-12 14-19 17-2 1-4-1-3-3l5-12c-5 2-11 3-16 2-2 0-3-2-1-4l7-7 27 7z"/>
+  </g>
+</svg>

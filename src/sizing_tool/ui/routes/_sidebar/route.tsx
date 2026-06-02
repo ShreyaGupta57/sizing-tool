@@ -1,8 +1,7 @@
 import SidebarLayout from "@/components/apx/sidebar-layout";
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
-import { BarChart3, Brain, Database, User, Workflow } from "lucide-react";
-import type { ReactNode } from "react";
+import { Calculator, Layers, User } from "lucide-react";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -10,6 +9,7 @@ import {
   SidebarMenu,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import type { ReactNode } from "react";
 
 export const Route = createFileRoute("/_sidebar")({
   component: () => <Layout />,
@@ -18,30 +18,18 @@ export const Route = createFileRoute("/_sidebar")({
 function Layout() {
   const location = useLocation();
 
-  const workloadItems = [
+  const mainItems = [
     {
-      to: "/etl",
-      label: "ETL",
-      icon: <Workflow size={16} />,
-      match: (path: string) => path === "/etl",
+      to: "/use-cases",
+      label: "Use Cases",
+      icon: <Layers size={16} />,
+      match: (path: string) => path === "/use-cases" || path.startsWith("/use-cases/"),
     },
     {
-      to: "/sql-analytics",
-      label: "SQL Analytics",
-      icon: <Database size={16} />,
-      match: (path: string) => path === "/sql-analytics",
-    },
-    {
-      to: "/bi",
-      label: "BI",
-      icon: <BarChart3 size={16} />,
-      match: (path: string) => path === "/bi",
-    },
-    {
-      to: "/ai-ml",
-      label: "AI / ML",
-      icon: <Brain size={16} />,
-      match: (path: string) => path === "/ai-ml",
+      to: "/summary",
+      label: "Summary",
+      icon: <Calculator size={16} />,
+      match: (path: string) => path === "/summary",
     },
   ];
 
@@ -79,9 +67,9 @@ function Layout() {
   return (
     <SidebarLayout>
       <SidebarGroup>
-        <SidebarGroupLabel>Workloads</SidebarGroupLabel>
+        <SidebarGroupLabel>Sizing</SidebarGroupLabel>
         <SidebarGroupContent>
-          <SidebarMenu>{workloadItems.map(renderItem)}</SidebarMenu>
+          <SidebarMenu>{mainItems.map(renderItem)}</SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
       <SidebarGroup>

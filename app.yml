@@ -1,1 +1,5 @@
 command: ["uvicorn", "sizing_tool.backend.app:app", "--workers", "2"]
+
+env:
+  - name: "DATABRICKS_SQL_WAREHOUSE_ID"
+    valueFrom: "sql_warehouse"

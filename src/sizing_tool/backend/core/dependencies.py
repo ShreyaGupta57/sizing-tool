@@ -1,9 +1,15 @@
 from __future__ import annotations
 
-from typing import TypeAlias
+from typing import Annotated, TypeAlias
+
+from fastapi import Depends
+
 from ._defaults import ConfigDependency, ClientDependency, UserWorkspaceClientDependency
 from ._headers import HeadersDependency
-from .sql import SqlDependency
+from .lakebase import LakebaseDependency
+from ..pricing import PricingRegistry, _PricingDependency
+
+PricingDependency: TypeAlias = Annotated[PricingRegistry, Depends(_PricingDependency.__call__)]
 
 
 class Dependencies:
@@ -25,7 +31,11 @@ class Dependencies:
     Headers: TypeAlias = HeadersDependency
     """Databricks Apps HTTP headers for the current request.
     Recommended usage: `headers: Dependencies.Headers`"""
-    Sql: TypeAlias = SqlDependency
-    """SQL Warehouse query dependency.
-    Recommended usage: `sql: Dependencies.Sql`"""
+    Session: TypeAlias = LakebaseDependency
+    """Lakebase Postgres SQLModel session, scoped to the request.
+    Recommended usage: `session: Dependencies.Session`"""
+
+    Pricing: TypeAlias = PricingDependency
+    """UC-backed pricing registry loaded once at startup.
+    Recommended usage: `pricing: Dependencies.Pricing`"""
 

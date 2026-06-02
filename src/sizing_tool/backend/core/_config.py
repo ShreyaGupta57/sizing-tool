@@ -28,6 +28,14 @@ class AppConfig(BaseSettings):
         env_nested_delimiter="__",
     )
     app_name: str = Field(default=app_name)
+    brand_name: str = Field(
+        default="Barclays",
+        description=(
+            "Display name used in the export filename. Defaults to Barclays since "
+            "this app is built for them; override via SIZING_TOOL_BRAND_NAME env "
+            "var if you fork the repo for a different deployment."
+        ),
+    )
 
     @property
     def static_assets_path(self) -> Path:

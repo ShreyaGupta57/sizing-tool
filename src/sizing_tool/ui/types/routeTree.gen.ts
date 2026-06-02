@@ -11,11 +11,11 @@
 import { Route as rootRouteImport } from './../routes/__root'
 import { Route as SidebarRouteRouteImport } from './../routes/_sidebar/route'
 import { Route as IndexRouteImport } from './../routes/index'
-import { Route as SidebarSqlAnalyticsRouteImport } from './../routes/_sidebar/sql-analytics'
+import { Route as SidebarUseCasesRouteImport } from './../routes/_sidebar/use-cases'
+import { Route as SidebarSummaryRouteImport } from './../routes/_sidebar/summary'
 import { Route as SidebarProfileRouteImport } from './../routes/_sidebar/profile'
-import { Route as SidebarEtlRouteImport } from './../routes/_sidebar/etl'
-import { Route as SidebarBiRouteImport } from './../routes/_sidebar/bi'
-import { Route as SidebarAiMlRouteImport } from './../routes/_sidebar/ai-ml'
+import { Route as SidebarUseCasesIndexRouteImport } from './../routes/_sidebar/use-cases.index'
+import { Route as SidebarUseCasesIdRouteImport } from './../routes/_sidebar/use-cases.$id'
 
 const SidebarRouteRoute = SidebarRouteRouteImport.update({
   id: '/_sidebar',
@@ -26,9 +26,14 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SidebarSqlAnalyticsRoute = SidebarSqlAnalyticsRouteImport.update({
-  id: '/sql-analytics',
-  path: '/sql-analytics',
+const SidebarUseCasesRoute = SidebarUseCasesRouteImport.update({
+  id: '/use-cases',
+  path: '/use-cases',
+  getParentRoute: () => SidebarRouteRoute,
+} as any)
+const SidebarSummaryRoute = SidebarSummaryRouteImport.update({
+  id: '/summary',
+  path: '/summary',
   getParentRoute: () => SidebarRouteRoute,
 } as any)
 const SidebarProfileRoute = SidebarProfileRouteImport.update({
@@ -36,62 +41,62 @@ const SidebarProfileRoute = SidebarProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => SidebarRouteRoute,
 } as any)
-const SidebarEtlRoute = SidebarEtlRouteImport.update({
-  id: '/etl',
-  path: '/etl',
-  getParentRoute: () => SidebarRouteRoute,
+const SidebarUseCasesIndexRoute = SidebarUseCasesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SidebarUseCasesRoute,
 } as any)
-const SidebarBiRoute = SidebarBiRouteImport.update({
-  id: '/bi',
-  path: '/bi',
-  getParentRoute: () => SidebarRouteRoute,
-} as any)
-const SidebarAiMlRoute = SidebarAiMlRouteImport.update({
-  id: '/ai-ml',
-  path: '/ai-ml',
-  getParentRoute: () => SidebarRouteRoute,
+const SidebarUseCasesIdRoute = SidebarUseCasesIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => SidebarUseCasesRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/ai-ml': typeof SidebarAiMlRoute
-  '/bi': typeof SidebarBiRoute
-  '/etl': typeof SidebarEtlRoute
   '/profile': typeof SidebarProfileRoute
-  '/sql-analytics': typeof SidebarSqlAnalyticsRoute
+  '/summary': typeof SidebarSummaryRoute
+  '/use-cases': typeof SidebarUseCasesRouteWithChildren
+  '/use-cases/$id': typeof SidebarUseCasesIdRoute
+  '/use-cases/': typeof SidebarUseCasesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/ai-ml': typeof SidebarAiMlRoute
-  '/bi': typeof SidebarBiRoute
-  '/etl': typeof SidebarEtlRoute
   '/profile': typeof SidebarProfileRoute
-  '/sql-analytics': typeof SidebarSqlAnalyticsRoute
+  '/summary': typeof SidebarSummaryRoute
+  '/use-cases/$id': typeof SidebarUseCasesIdRoute
+  '/use-cases': typeof SidebarUseCasesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_sidebar': typeof SidebarRouteRouteWithChildren
-  '/_sidebar/ai-ml': typeof SidebarAiMlRoute
-  '/_sidebar/bi': typeof SidebarBiRoute
-  '/_sidebar/etl': typeof SidebarEtlRoute
   '/_sidebar/profile': typeof SidebarProfileRoute
-  '/_sidebar/sql-analytics': typeof SidebarSqlAnalyticsRoute
+  '/_sidebar/summary': typeof SidebarSummaryRoute
+  '/_sidebar/use-cases': typeof SidebarUseCasesRouteWithChildren
+  '/_sidebar/use-cases/$id': typeof SidebarUseCasesIdRoute
+  '/_sidebar/use-cases/': typeof SidebarUseCasesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/ai-ml' | '/bi' | '/etl' | '/profile' | '/sql-analytics'
+  fullPaths:
+    | '/'
+    | '/profile'
+    | '/summary'
+    | '/use-cases'
+    | '/use-cases/$id'
+    | '/use-cases/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/ai-ml' | '/bi' | '/etl' | '/profile' | '/sql-analytics'
+  to: '/' | '/profile' | '/summary' | '/use-cases/$id' | '/use-cases'
   id:
     | '__root__'
     | '/'
     | '/_sidebar'
-    | '/_sidebar/ai-ml'
-    | '/_sidebar/bi'
-    | '/_sidebar/etl'
     | '/_sidebar/profile'
-    | '/_sidebar/sql-analytics'
+    | '/_sidebar/summary'
+    | '/_sidebar/use-cases'
+    | '/_sidebar/use-cases/$id'
+    | '/_sidebar/use-cases/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -115,11 +120,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_sidebar/sql-analytics': {
-      id: '/_sidebar/sql-analytics'
-      path: '/sql-analytics'
-      fullPath: '/sql-analytics'
-      preLoaderRoute: typeof SidebarSqlAnalyticsRouteImport
+    '/_sidebar/use-cases': {
+      id: '/_sidebar/use-cases'
+      path: '/use-cases'
+      fullPath: '/use-cases'
+      preLoaderRoute: typeof SidebarUseCasesRouteImport
+      parentRoute: typeof SidebarRouteRoute
+    }
+    '/_sidebar/summary': {
+      id: '/_sidebar/summary'
+      path: '/summary'
+      fullPath: '/summary'
+      preLoaderRoute: typeof SidebarSummaryRouteImport
       parentRoute: typeof SidebarRouteRoute
     }
     '/_sidebar/profile': {
@@ -129,44 +141,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SidebarProfileRouteImport
       parentRoute: typeof SidebarRouteRoute
     }
-    '/_sidebar/etl': {
-      id: '/_sidebar/etl'
-      path: '/etl'
-      fullPath: '/etl'
-      preLoaderRoute: typeof SidebarEtlRouteImport
-      parentRoute: typeof SidebarRouteRoute
+    '/_sidebar/use-cases/': {
+      id: '/_sidebar/use-cases/'
+      path: '/'
+      fullPath: '/use-cases/'
+      preLoaderRoute: typeof SidebarUseCasesIndexRouteImport
+      parentRoute: typeof SidebarUseCasesRoute
     }
-    '/_sidebar/bi': {
-      id: '/_sidebar/bi'
-      path: '/bi'
-      fullPath: '/bi'
-      preLoaderRoute: typeof SidebarBiRouteImport
-      parentRoute: typeof SidebarRouteRoute
-    }
-    '/_sidebar/ai-ml': {
-      id: '/_sidebar/ai-ml'
-      path: '/ai-ml'
-      fullPath: '/ai-ml'
-      preLoaderRoute: typeof SidebarAiMlRouteImport
-      parentRoute: typeof SidebarRouteRoute
+    '/_sidebar/use-cases/$id': {
+      id: '/_sidebar/use-cases/$id'
+      path: '/$id'
+      fullPath: '/use-cases/$id'
+      preLoaderRoute: typeof SidebarUseCasesIdRouteImport
+      parentRoute: typeof SidebarUseCasesRoute
     }
   }
 }
 
+interface SidebarUseCasesRouteChildren {
+  SidebarUseCasesIdRoute: typeof SidebarUseCasesIdRoute
+  SidebarUseCasesIndexRoute: typeof SidebarUseCasesIndexRoute
+}
+
+const SidebarUseCasesRouteChildren: SidebarUseCasesRouteChildren = {
+  SidebarUseCasesIdRoute: SidebarUseCasesIdRoute,
+  SidebarUseCasesIndexRoute: SidebarUseCasesIndexRoute,
+}
+
+const SidebarUseCasesRouteWithChildren = SidebarUseCasesRoute._addFileChildren(
+  SidebarUseCasesRouteChildren,
+)
+
 interface SidebarRouteRouteChildren {
-  SidebarAiMlRoute: typeof SidebarAiMlRoute
-  SidebarBiRoute: typeof SidebarBiRoute
-  SidebarEtlRoute: typeof SidebarEtlRoute
   SidebarProfileRoute: typeof SidebarProfileRoute
-  SidebarSqlAnalyticsRoute: typeof SidebarSqlAnalyticsRoute
+  SidebarSummaryRoute: typeof SidebarSummaryRoute
+  SidebarUseCasesRoute: typeof SidebarUseCasesRouteWithChildren
 }
 
 const SidebarRouteRouteChildren: SidebarRouteRouteChildren = {
-  SidebarAiMlRoute: SidebarAiMlRoute,
-  SidebarBiRoute: SidebarBiRoute,
-  SidebarEtlRoute: SidebarEtlRoute,
   SidebarProfileRoute: SidebarProfileRoute,
-  SidebarSqlAnalyticsRoute: SidebarSqlAnalyticsRoute,
+  SidebarSummaryRoute: SidebarSummaryRoute,
+  SidebarUseCasesRoute: SidebarUseCasesRouteWithChildren,
 }
 
 const SidebarRouteRouteWithChildren = SidebarRouteRoute._addFileChildren(

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <!-- Approximation of the Databricks "spark" mark in Databricks Red (#FF3621).
+       Replace with the official brand asset from Databricks Brand Central when available. -->
+  <path d="M16 2 L29 9 L29 13 L16 6 L3 13 L3 9 Z" fill="#FF3621"/>
+  <path d="M16 11 L29 18 L29 22 L16 15 L3 22 L3 18 Z" fill="#FF3621"/>
+  <path d="M16 20 L29 27 L16 30 L3 27 Z" fill="#FF3621" opacity="0.95"/>
+</svg>
