@@ -13,8 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import {
   type AimlTrainingInputs,
   type AimlTrainingResult,
@@ -229,64 +227,6 @@ export function AimlTrainingForm({
               <dd className="font-mono text-lg">{usd(result.aws_monthly)}</dd>
             </div>
           </dl>
-
-          <Separator />
-
-          <details className="group space-y-3">
-            <summary className="font-semibold text-sm cursor-pointer list-none flex items-center gap-2">
-              <span>How the calculation works</span>
-              <span className="text-xs text-muted-foreground group-open:hidden">(show steps)</span>
-              <span className="text-xs text-muted-foreground hidden group-open:inline">(hide)</span>
-            </summary>
-            <ol className="space-y-2 text-xs mt-3">
-              <Step
-                n={1}
-                title="GPU tier"
-                formula="From model type + data size (auto), or user override"
-                math={`${result.gpu_tier_label} — ${result.gpu_model} on ${result.instance_family}`}
-              />
-              <Step
-                n={2}
-                title="Hours per training run"
-                formula={
-                  result.hours_per_run_source === "auto"
-                    ? "Auto-estimated from data size / tier throughput"
-                    : "User-supplied"
-                }
-                math={`${num(result.hours_per_run, 2)} hrs/run`}
-              />
-              <Step
-                n={3}
-                title="Runs per month per model"
-                formula="From retraining cadence"
-                math={`${CADENCE_LABELS[result.retrain_cadence]} → ${num(result.runs_per_month, 2)} runs/mo`}
-              />
-              <Step
-                n={4}
-                title="GPU-hours per month (all models)"
-                formula="hours/run × runs/mo × #models × GPUs/run"
-                math={`${num(result.hours_per_run, 2)} × ${num(result.runs_per_month, 2)} × ${result.num_models} × ${result.gpus_per_run} = ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.gpus_per_run, 2)} GPU-hr`}
-              />
-              <Step
-                n={5}
-                title="Monthly DBU cost (post-Barclays discount)"
-                formula="DBU/hr/GPU × $DBU × (1 − discount) × GPU-hrs"
-                math={`${num(result.dbu_per_hour_per_gpu, 2)} × $${result.list_dbu_price} × (1 − ${result.barclays_discount}) × ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.gpus_per_run, 2)} = ${usd(result.dbu_monthly)}`}
-              />
-              <Step
-                n={6}
-                title="Monthly AWS EC2 cost"
-                formula="AWS $/hr/GPU × GPU-hrs"
-                math={`$${num(result.aws_hourly_per_gpu, 4)} × ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.gpus_per_run, 2)} = ${usd(result.aws_monthly)}`}
-              />
-              <Step
-                n={7}
-                title="Total over period"
-                formula="monthly × months"
-                math={`${usd(result.monthly_cost)} × ${result.months} = ${usd(result.total_cost)}`}
-              />
-            </ol>
-          </details>
         </div>
       )}
     </div>
@@ -490,52 +430,6 @@ export function AimlServingForm({
               </dd>
             </div>
           </dl>
-
-          <Separator />
-
-          <details className="group space-y-3">
-            <summary className="font-semibold text-sm cursor-pointer list-none flex items-center gap-2">
-              <span>How the calculation works</span>
-              <span className="text-xs text-muted-foreground group-open:hidden">(show steps)</span>
-              <span className="text-xs text-muted-foreground hidden group-open:inline">(hide)</span>
-            </summary>
-            {result.mode === "realtime" ? (
-              <ol className="space-y-2 text-xs mt-3">
-                <Step n={1} title="Average concurrency" formula="QPS × latency"
-                  math={`${qps} × ${latency} = ${num(result.avg_concurrency, 2)}`} />
-                <Step n={2} title="Endpoint tier" formula="Smallest tier whose max-concurrency fits"
-                  math={`${result.tier_label} (min ${result.min_concurrency} · max ${result.max_concurrency})`} />
-                <Step n={3} title="DBUs per hour" formula="tier max-DBUs × utilization (floored at min)"
-                  math={`utilization ${(result.utilization * 100).toFixed(1)}% → ${num(result.dbu_per_hour, 2)} DBU/hr`} />
-                <Step n={4} title="Billable hours per day"
-                  formula={result.compute === "cpu" ? "uptime hrs if scale-to-zero, else 24" : "GPU endpoints don't scale to zero (24h/day)"}
-                  math={`${result.billable_hours_per_day} hrs/day`} />
-                <Step n={5} title="Monthly cost" formula="$/hr × hrs/day × days/mo (post-discount)"
-                  math={`${usd(result.cost_per_hour)} × ${result.billable_hours_per_day} × ${days} = ${usd(result.monthly_cost)}`} />
-                <Step n={6} title="Total over period" formula="monthly × months"
-                  math={`${usd(result.monthly_cost)} × ${result.months} = ${usd(result.total_cost)}`} />
-              </ol>
-            ) : (
-              <ol className="space-y-2 text-xs mt-3">
-                <Step n={1} title="Runtime per run"
-                  formula="records × latency_per_record / 3600"
-                  math={`${recordsPerRun} × ${latencyPerRecord} / 3600 = ${num(result.batch_runtime_hours_per_run, 2)} hrs`} />
-                <Step n={2} title="Runtime hours per month"
-                  formula="runtime/run × runs/month"
-                  math={`${num(result.batch_runtime_hours_per_run, 2)} × ${runsPerMonth} = ${num(result.batch_runtime_hours_per_month, 2)} hrs`} />
-                <Step n={3} title="Compute tier" formula="Smallest tier that fits model size (GPU) or default (CPU)"
-                  math={`${result.tier_label}`} />
-                <Step n={4} title="DBUs per hour (full utilization)"
-                  formula="Batch jobs saturate the tier"
-                  math={`${num(result.dbu_per_hour, 2)} DBU/hr`} />
-                <Step n={5} title="Monthly cost"
-                  formula="$/hr × runtime hrs/month (post-discount)"
-                  math={`${usd(result.cost_per_hour)} × ${num(result.batch_runtime_hours_per_month, 2)} = ${usd(result.monthly_cost)}`} />
-                <Step n={6} title="Total over period" formula="monthly × months"
-                  math={`${usd(result.monthly_cost)} × ${result.months} = ${usd(result.total_cost)}`} />
-              </ol>
-            )}
-          </details>
         </div>
       )}
     </div>
@@ -600,27 +494,3 @@ function Field({
   );
 }
 
-function Step({
-  n,
-  title,
-  formula,
-  math,
-}: {
-  n: number;
-  title: string;
-  formula: string;
-  math: string;
-}) {
-  return (
-    <li className="flex gap-3">
-      <Badge variant="outline" className="h-5 shrink-0">
-        {n}
-      </Badge>
-      <div className="flex-1 space-y-0.5">
-        <p className="font-medium">{title}</p>
-        <p className="font-mono text-muted-foreground">{formula}</p>
-        <p className="font-mono">{math}</p>
-      </div>
-    </li>
-  );
-}

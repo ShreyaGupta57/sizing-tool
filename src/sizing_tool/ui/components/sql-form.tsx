@@ -3,8 +3,6 @@ import { useEstimateSql } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import {
   type SqlInputs,
   type SqlResult,
@@ -18,14 +16,6 @@ const usd = (n: number) =>
     maximumFractionDigits: 2,
   }).format(n);
 
-// For hourly rates we keep 4 decimals so the breakdown adds up cleanly.
-const usdHr = (n: number) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-  }).format(n);
 
 const num = (n: number, digits = 2) =>
   new Intl.NumberFormat("en-US", {
@@ -143,66 +133,6 @@ export function SqlForm({
               <dd className="font-mono text-lg">{usd(result.aws_monthly)}</dd>
             </div>
           </dl>
-
-          <Separator />
-
-          <details className="group space-y-3">
-            <summary className="font-semibold text-sm cursor-pointer list-none flex items-center gap-2">
-              <span>How the calculation works</span>
-              <span className="text-xs text-muted-foreground group-open:hidden">(show steps)</span>
-              <span className="text-xs text-muted-foreground hidden group-open:inline">(hide)</span>
-            </summary>
-            <ol className="space-y-2 text-xs mt-3">
-              <Step
-                n={1}
-                title="Pick warehouse size from data per query"
-                formula="Upper bound of the data → size table"
-                math={`${dataGb} GB → ${result.warehouse_size_label} (driver: ${result.driver_instance}, ${result.workers_per_cluster} workers)`}
-              />
-              <Step
-                n={2}
-                title="Concurrent users"
-                formula="10% of total users"
-                math={`10% × ${users} = ${num(result.concurrent_users)} users`}
-              />
-              <Step
-                n={3}
-                title="Clusters"
-                formula="floor(concurrent users / 10), min 1"
-                math={`floor(${num(result.concurrent_users)} / 10) = ${result.num_clusters}`}
-              />
-              <Step
-                n={4}
-                title="Monthly DBU cost"
-                formula="cost/hr × clusters × hrs × days"
-                math={`${usd(result.cost_per_hour_per_cluster)} × ${result.num_clusters} × ${uptime} × ${days} = ${usd(result.dbu_monthly)}`}
-              />
-              <Step
-                n={5}
-                title="AWS per cluster $/hr"
-                formula={`(1 driver × ${result.driver_instance}) + (${result.workers_per_cluster} workers × i3.2xlarge)`}
-                math={`(1 × ${usdHr(result.aws_driver_hourly_usd)}) + (${result.workers_per_cluster} × ${usdHr(result.aws_workers_hourly_usd / result.workers_per_cluster)}) = ${usdHr(result.aws_driver_hourly_usd)} + ${usdHr(result.aws_workers_hourly_usd)} = ${usdHr(result.aws_driver_hourly_usd + result.aws_workers_hourly_usd)}/hr per cluster`}
-              />
-              <Step
-                n={6}
-                title="Monthly AWS cost"
-                formula="per-cluster $/hr × clusters × hrs × days"
-                math={`${usdHr(result.aws_driver_hourly_usd + result.aws_workers_hourly_usd)} × ${result.num_clusters} × ${uptime} × ${days} = ${usd(result.aws_monthly)}`}
-              />
-              <Step
-                n={7}
-                title="Total monthly"
-                formula="DBU + AWS"
-                math={`${usd(result.dbu_monthly)} + ${usd(result.aws_monthly)} = ${usd(result.monthly_cost)}`}
-              />
-              <Step
-                n={8}
-                title="Total over period"
-                formula="monthly × months"
-                math={`${usd(result.monthly_cost)} × ${result.months} = ${usd(result.total_cost)}`}
-              />
-            </ol>
-          </details>
         </div>
       )}
     </div>
@@ -264,27 +194,3 @@ function Field({
   );
 }
 
-function Step({
-  n,
-  title,
-  formula,
-  math,
-}: {
-  n: number;
-  title: string;
-  formula: string;
-  math: string;
-}) {
-  return (
-    <li className="flex gap-3">
-      <Badge variant="outline" className="h-5 shrink-0">
-        {n}
-      </Badge>
-      <div className="flex-1 space-y-0.5">
-        <p className="font-medium">{title}</p>
-        <p className="font-mono text-muted-foreground">{formula}</p>
-        <p className="font-mono">{math}</p>
-      </div>
-    </li>
-  );
-}
