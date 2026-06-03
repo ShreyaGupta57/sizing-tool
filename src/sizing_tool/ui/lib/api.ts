@@ -147,7 +147,6 @@ export interface ModelServingIn {
 }
 export interface ModelServingOut {
     avg_concurrency: number;
-    barclays_discount: number;
     batch_runs_per_month: number;
     batch_runtime_hours_per_month: number;
     batch_runtime_hours_per_run: number;
@@ -165,29 +164,26 @@ export interface ModelServingOut {
     tier: "small" | "medium" | "large" | "xl" | "2xl";
     tier_label: string;
     total_cost: number;
-    utilization: number;
 }
 export interface ModelTrainingIn {
+    cpu_tier?: "small" | "medium" | "large" | null;
     gpu_tier?: "small" | "medium" | "large" | null;
     hours_per_run?: number | null;
     model_type?: "classical" | "deep_learning" | "llm_finetune" | "embeddings";
     num_models?: number;
     region?: string;
     retrain_cadence?: "continuous" | "daily" | "weekly" | "monthly" | "quarterly" | "once";
+    training_compute?: "cpu" | "gpu";
     training_data_gb_per_model?: number;
     training_period_months?: number;
 }
 export interface ModelTrainingOut {
-    aws_hourly_per_gpu: number;
+    aws_hourly_per_unit: number;
     aws_monthly: number;
-    barclays_discount: number;
-    cost_per_hour_per_gpu: number;
+    compute_model: string;
+    cost_per_hour_per_unit: number;
     dbu_monthly: number;
-    dbu_per_hour_per_gpu: number;
-    gpu_model: string;
-    gpu_tier: "small" | "medium" | "large";
-    gpu_tier_label: string;
-    gpus_per_run: number;
+    dbu_per_hour_per_unit: number;
     hours_per_run: number;
     hours_per_run_source: "user" | "auto";
     instance_family: string;
@@ -198,8 +194,12 @@ export interface ModelTrainingOut {
     num_models: number;
     retrain_cadence: "continuous" | "daily" | "weekly" | "monthly" | "quarterly" | "once";
     runs_per_month: number;
+    tier: string;
+    tier_label: string;
     total_cost: number;
+    training_compute: "cpu" | "gpu";
     training_data_gb_per_model: number;
+    units_per_run: number;
 }
 export interface Name {
     family_name?: string | null;

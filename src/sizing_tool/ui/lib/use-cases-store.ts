@@ -221,6 +221,8 @@ export type RetrainCadence =
   | "quarterly"
   | "once";
 export type GpuTrainingTier = "small" | "medium" | "large";
+export type CpuTrainingTier = "small" | "medium" | "large";
+export type TrainingCompute = "cpu" | "gpu";
 export type ServingCompute = "cpu" | "gpu";
 export type ServingTier = "small" | "medium" | "large" | "xl" | "2xl";
 
@@ -229,7 +231,9 @@ export type AimlTrainingInputs = {
   num_models: number;
   retrain_cadence: RetrainCadence;
   training_data_gb_per_model: number;
-  gpu_tier: GpuTrainingTier | null; // null = auto-pick
+  training_compute: TrainingCompute;
+  gpu_tier: GpuTrainingTier | null; // null = auto-pick (used when training_compute=gpu)
+  cpu_tier: CpuTrainingTier | null; // null = auto-pick (used when training_compute=cpu)
   hours_per_run: number | null;     // null = auto-estimate
   training_period_months: number;
 };
@@ -240,18 +244,18 @@ export type AimlTrainingResult = {
   retrain_cadence: RetrainCadence;
   runs_per_month: number;
   training_data_gb_per_model: number;
-  gpu_tier: GpuTrainingTier;
-  gpu_tier_label: string;
-  gpu_model: string;
+  training_compute: TrainingCompute;
+  tier: "small" | "medium" | "large";
+  tier_label: string;
+  compute_model: string;     // GPU model ("A10G") or CPU instance type ("i3.2xlarge")
   instance_family: string;
-  gpus_per_run: number;
+  units_per_run: number;     // GPUs per instance (GPU) or worker nodes per run (CPU)
   hours_per_run: number;
   hours_per_run_source: "user" | "auto";
-  dbu_per_hour_per_gpu: number;
+  dbu_per_hour_per_unit: number;
   list_dbu_price: number;
-  barclays_discount: number;
-  cost_per_hour_per_gpu: number;
-  aws_hourly_per_gpu: number;
+  cost_per_hour_per_unit: number;
+  aws_hourly_per_unit: number;
   dbu_monthly: number;
   aws_monthly: number;
   monthly_cost: number;
@@ -264,7 +268,9 @@ export const AIML_TRAINING_DEFAULT_INPUTS: AimlTrainingInputs = {
   num_models: 1,
   retrain_cadence: "monthly",
   training_data_gb_per_model: 50,
+  training_compute: "gpu",
   gpu_tier: null,
+  cpu_tier: null,
   hours_per_run: null,
   training_period_months: 6,
 };
@@ -297,13 +303,11 @@ export type AimlServingResult = {
   avg_concurrency: number;
   min_concurrency: number;
   max_concurrency: number;
-  utilization: number;
   batch_runtime_hours_per_run: number;
   batch_runtime_hours_per_month: number;
   batch_runs_per_month: number;
   dbu_per_hour: number;
   list_dbu_price: number;
-  barclays_discount: number;
   cost_per_hour: number;
   billable_hours_per_day: number;
   dbu_monthly: number;

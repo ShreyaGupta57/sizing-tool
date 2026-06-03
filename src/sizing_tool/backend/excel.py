@@ -267,11 +267,32 @@ def _write_pricing_tabs(wb: Workbook) -> dict[str, str]:
     for col, w in zip("ABC", [12, 18, 12]):
         ws.column_dimensions[col].width = w
 
+    # --- CPU Training Tiers ---------------------------------------------------
+    ws = wb.create_sheet("CPU Training Tiers")
+    names["cpu_train"] = ws.title
+    headers = ["Tier", "Label", "Instance family", "Workers / run",
+               "AWS $/hr per worker", "DBU/hr per worker", "List $/DBU"]
+    for i, h in enumerate(headers):
+        _cell(ws, 1, i + 1, h, bold=True, color="FFFFFF", fill=BLUE_DARK, align="left", indent=1)
+    cpu_tiers = sorted(pricing.cpu_training_tiers.values(), key=lambda t: ["small", "medium", "large"].index(t.tier))
+    for r_i, t in enumerate(cpu_tiers, start=2):
+        _cell(ws, r_i, 1, t.tier, indent=1)
+        _cell(ws, r_i, 2, t.label, indent=1)
+        _cell(ws, r_i, 3, t.instance_family, indent=1)
+        _cell(ws, r_i, 4, t.workers_per_run, align="right", fmt=INT)
+        _cell(ws, r_i, 5, t.aws_hourly_per_worker, align="right", fmt=USD_PRECISE)
+        _cell(ws, r_i, 6, t.dbu_per_hour_per_worker, align="right", fmt=NUM)
+        _cell(ws, r_i, 7, t.list_dbu_price, align="right", fmt=USD_PRECISE)
+    ws.freeze_panes = "A2"
+    ws.sheet_view.showGridLines = False
+    for col, w in zip("ABCDEFG", [10, 36, 16, 14, 18, 18, 14]):
+        ws.column_dimensions[col].width = w
+
     # --- GPU Training Tiers ---------------------------------------------------
     ws = wb.create_sheet("GPU Training Tiers")
     names["gpu_train"] = ws.title
     headers = ["Tier", "Label", "GPU model", "Instance family", "GPUs / instance",
-               "AWS $/hr per GPU", "DBU/hr per GPU", "List $/DBU", "Customer discount"]
+               "AWS $/hr per GPU", "DBU/hr per GPU", "List $/DBU"]
     for i, h in enumerate(headers):
         _cell(ws, 1, i + 1, h, bold=True, color="FFFFFF", fill=BLUE_DARK, align="left", indent=1)
     tiers = sorted(pricing.gpu_training_tiers.values(), key=lambda t: ["small", "medium", "large"].index(t.tier))
@@ -284,17 +305,16 @@ def _write_pricing_tabs(wb: Workbook) -> dict[str, str]:
         _cell(ws, r_i, 6, t.aws_hourly_per_gpu, align="right", fmt=USD_PRECISE)
         _cell(ws, r_i, 7, t.dbu_per_hour_per_gpu, align="right", fmt=NUM)
         _cell(ws, r_i, 8, t.list_dbu_price, align="right", fmt=USD_PRECISE)
-        _cell(ws, r_i, 9, t.barclays_discount, align="right", fmt=PCT)
     ws.freeze_panes = "A2"
     ws.sheet_view.showGridLines = False
-    for col, w in zip("ABCDEFGHI", [10, 28, 12, 18, 16, 18, 18, 14, 18]):
+    for col, w in zip("ABCDEFGH", [10, 32, 12, 18, 16, 18, 18, 14]):
         ws.column_dimensions[col].width = w
 
     # --- Serving Tiers (CPU + GPU) --------------------------------------------
     ws = wb.create_sheet("Serving Tiers")
     names["serve"] = ws.title
     headers = ["Compute", "Tier", "Label", "Min concurrency", "Max concurrency",
-               "DBU/hr @ max", "Max model GB", "List $/DBU", "Customer discount"]
+               "DBU/hr @ max", "Max model GB", "List $/DBU"]
     for i, h in enumerate(headers):
         _cell(ws, 1, i + 1, h, bold=True, color="FFFFFF", fill=BLUE_DARK, align="left", indent=1)
     all_serving = list(pricing.cpu_serving_tiers) + list(pricing.gpu_serving_tiers)
@@ -307,10 +327,9 @@ def _write_pricing_tabs(wb: Workbook) -> dict[str, str]:
         _cell(ws, r_i, 6, s.dbu_per_hour_at_max, align="right", fmt=NUM)
         _cell(ws, r_i, 7, s.max_model_gb, align="right", fmt=NUM)
         _cell(ws, r_i, 8, s.list_dbu_price, align="right", fmt=USD_PRECISE)
-        _cell(ws, r_i, 9, s.barclays_discount, align="right", fmt=PCT)
     ws.freeze_panes = "A2"
     ws.sheet_view.showGridLines = False
-    for col, w in zip("ABCDEFGHI", [10, 8, 26, 16, 16, 14, 14, 14, 18]):
+    for col, w in zip("ABCDEFGH", [10, 8, 32, 16, 16, 14, 14, 14]):
         ws.column_dimensions[col].width = w
 
     return names
@@ -1568,7 +1587,31 @@ def _write_aiml_combined_section(
         return row, []
 
     gpu_tab = _sheet_q(names["gpu_train"])
+    cpu_tab = _sheet_q(names["cpu_train"])
     serve_tab = _sheet_q(names["serve"])
+
+    # Pick the right training tier tab + columns based on training_compute.
+    # gpu_training_tiers: A=tier B=label C=gpu_model D=instance E=gpus F=aws_hr G=dbu_hr H=list_dbu
+    # cpu_training_tiers: A=tier B=label C=instance D=workers E=aws_hr F=dbu_hr G=list_dbu
+    is_cpu_train = bool(uc.aiml_training_inputs and uc.aiml_training_inputs.training_compute == "cpu")
+    train_tab = cpu_tab if is_cpu_train else gpu_tab
+    train_cols: dict[str, tuple[str, int]] = (
+        {
+            "instance": ("A:G", 3),
+            "units": ("A:G", 4),
+            "dbu_per_unit": ("A:G", 6),
+            "aws_per_unit": ("A:G", 5),
+            "list_dbu": ("A:G", 7),
+        }
+        if is_cpu_train
+        else {
+            "instance": ("A:H", 4),
+            "units": ("A:H", 5),
+            "dbu_per_unit": ("A:H", 7),
+            "aws_per_unit": ("A:H", 6),
+            "list_dbu": ("A:H", 8),
+        }
+    )
 
     _band(ws, row, "AI / ML", fill=BLUE_DARK, size=14, height=24); row += 1
     _two_col_period_headers(ws, row, "Training Period" if has_train else "", "Serving Period" if has_serve else ""); row += 1
@@ -1606,10 +1649,13 @@ def _write_aiml_combined_section(
         right_fmt=(INT if (s and s.mode == "batch") else NUM),
     ); train_in["data_gb"] = left or "B1"; serve_in["qps_or_records"] = right or "E1"; row += 1
 
-    tier_str = (t.gpu_tier or "medium") if t else None
+    tier_str = ((t.cpu_tier if t.training_compute == "cpu" else t.gpu_tier) or "medium") if t else None
+    train_compute_label = (
+        "CPU tier (small/medium/large)" if (t and t.training_compute == "cpu") else "GPU tier (small/medium/large)"
+    )
     left, right = _two_col_pair_row(
         ws, row,
-        "GPU tier (small/medium/large)" if has_train else None, tier_str,
+        train_compute_label if has_train else None, tier_str,
         right_label=("Latency per record (sec)" if (s and s.mode == "batch") else "Latency per request (sec)") if has_serve else None,
         right_value=((s.latency_per_record_sec if s.mode == "batch" else s.model_execution_latency_sec) if s else None),
         right_fmt=NUM,
@@ -1639,9 +1685,9 @@ def _write_aiml_combined_section(
 
     # Compute config — Training tier instance | Serving compute
     if has_train:
-        instance_expr = f"VLOOKUP({train_in['tier']},{gpu_tab}!A:I,4,FALSE)"
-        gpus_expr = f"VLOOKUP({train_in['tier']},{gpu_tab}!A:I,5,FALSE)"
-        dbu_gpu_expr = f"VLOOKUP({train_in['tier']},{gpu_tab}!A:I,7,FALSE)"
+        instance_expr = f"VLOOKUP({train_in['tier']},{train_tab}!{train_cols['instance'][0]},{train_cols['instance'][1]},FALSE)"
+        gpus_expr = f"VLOOKUP({train_in['tier']},{train_tab}!{train_cols['units'][0]},{train_cols['units'][1]},FALSE)"
+        dbu_gpu_expr = f"VLOOKUP({train_in['tier']},{train_tab}!{train_cols['dbu_per_unit'][0]},{train_cols['dbu_per_unit'][1]},FALSE)"
     else:
         instance_expr = '""'; gpus_expr = "0"; dbu_gpu_expr = "0"
 
@@ -1694,16 +1740,26 @@ def _write_aiml_combined_section(
         hours_per_run_expr = (
             f'IF({train_in["hours"]}=0,MAX(0.5,{train_in["data_gb"]}/({throughput_expr})),{train_in["hours"]})'
         )
-        gpu_hrs_per_mo_expr = f"({hours_per_run_expr})*({rpm_expr})*{train_in['num_models']}*({gpus_expr})"
-        list_dbu_expr = f"VLOOKUP({train_in['tier']},{gpu_tab}!A:I,8,FALSE)"
-        discount_expr = f"VLOOKUP({train_in['tier']},{gpu_tab}!A:I,9,FALSE)"
-        aws_gpu_hr_expr = f"VLOOKUP({train_in['tier']},{gpu_tab}!A:I,6,FALSE)"
+        # CPU training has lower throughput than GPU.
+        if is_cpu_train:
+            throughput_expr = (
+                f'IF(LOWER({train_in["tier"]})="small",5,'
+                f'IF(LOWER({train_in["tier"]})="medium",15,50))'
+            )
+            hours_per_run_expr = (
+                f'IF({train_in["hours"]}=0,MAX(0.5,{train_in["data_gb"]}/({throughput_expr})),{train_in["hours"]})'
+            )
 
-        dbu_monthly_expr = f"({dbu_gpu_expr})*({list_dbu_expr})*(1-({discount_expr}))*({gpu_hrs_per_mo_expr})"
+        gpu_hrs_per_mo_expr = f"({hours_per_run_expr})*({rpm_expr})*{train_in['num_models']}*({gpus_expr})"
+        list_dbu_expr = f"VLOOKUP({train_in['tier']},{train_tab}!{train_cols['list_dbu'][0]},{train_cols['list_dbu'][1]},FALSE)"
+        aws_gpu_hr_expr = f"VLOOKUP({train_in['tier']},{train_tab}!{train_cols['aws_per_unit'][0]},{train_cols['aws_per_unit'][1]},FALSE)"
+
+        dbu_monthly_expr = f"({dbu_gpu_expr})*({list_dbu_expr})*({gpu_hrs_per_mo_expr})"
         aws_monthly_expr = f"({aws_gpu_hr_expr})*({gpu_hrs_per_mo_expr})"
 
+        train_dbu_label = "CPU Jobs Compute - $DBU" if is_cpu_train else "GPU Jobs Compute - $DBU"
         _windowed_month_row(
-            ws, row, "GPU Jobs Compute - $DBU",
+            ws, row, train_dbu_label,
             value_expr=dbu_monthly_expr,
             start_month_expr="1", end_month_expr=train_in["months"], fmt=USD,
         ); row += 1
@@ -1746,18 +1802,17 @@ def _write_aiml_combined_section(
         )
         dbu_max_expr = f"INDEX({serve_tab}!F:F, MATCH(1, {tier_filter}, 0))"
         list_dbu_expr = f"INDEX({serve_tab}!H:H, MATCH(1, {tier_filter}, 0))"
-        discount_expr = f"INDEX({serve_tab}!I:I, MATCH(1, {tier_filter}, 0))"
 
         if s and s.mode == "batch":
             runtime_per_mo_expr = (
                 f"{serve_in['qps_or_records']}*{serve_in['latency']}/3600*{serve_in['runs_or_uptime']}"
             )
-            cost_per_month_expr = f"({dbu_max_expr})*({list_dbu_expr})*(1-({discount_expr}))*({runtime_per_mo_expr})"
+            cost_per_month_expr = f"({dbu_max_expr})*({list_dbu_expr})*({runtime_per_mo_expr})"
             dbu_label = "Model Serving (Batch) - $DBU"
         else:
             billable_hrs = serve_in["runs_or_uptime"]  # uptime
             cost_per_month_expr = (
-                f"({dbu_max_expr})*({list_dbu_expr})*(1-({discount_expr}))*"
+                f"({dbu_max_expr})*({list_dbu_expr})*"
                 f"{billable_hrs}*{serve_in['days']}"
             )
             dbu_label = "Model Serving (Real-Time) - $DBU"
@@ -1831,8 +1886,8 @@ def _write_aiml_training_section_OLD(
     inputs["cadence"] = _input_row(ws, row, "Retrain cadence (continuous/daily/weekly/monthly/quarterly/once)", inp.retrain_cadence); row += 1
     inputs["data_gb"] = _input_row(ws, row, "Training data per model (GB)", inp.training_data_gb_per_model, fmt=NUM); row += 1
     # Resolve the auto-pick at export time so the user can override the tier string here.
-    tier_str = inp.gpu_tier or "medium"
-    inputs["tier"] = _input_row(ws, row, "GPU tier (small / medium / large)", tier_str); row += 1
+    tier_str = (inp.cpu_tier if inp.training_compute == "cpu" else inp.gpu_tier) or "medium"
+    inputs["tier"] = _input_row(ws, row, "Training tier (small / medium / large)", tier_str); row += 1
     inputs["hours"] = _input_row(ws, row, "Hours per run (0 = auto)", inp.hours_per_run or 0, fmt=NUM); row += 1
     inputs["months"] = _input_row(ws, row, "Training period (months)", inp.training_period_months, fmt=INT); row += 1
 
@@ -2244,7 +2299,12 @@ def _assumptions_for_use_case(uc: ExportUseCase, default_region: str) -> list[tu
             (D, "Number of models", t.num_models),
             (D, "Retrain cadence", t.retrain_cadence),
             (D, "Training data per model (GB)", t.training_data_gb_per_model),
-            (D, "GPU tier", t.gpu_tier or "auto"),
+            (D, "Training compute", t.training_compute),
+            (
+                D,
+                "Training tier",
+                (t.cpu_tier if t.training_compute == "cpu" else t.gpu_tier) or "auto",
+            ),
             (D, "Hours per run", t.hours_per_run if t.hours_per_run else "auto"),
             (D, "Training period (months)", t.training_period_months),
         ])

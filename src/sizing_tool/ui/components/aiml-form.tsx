@@ -1,4 +1,5 @@
-import { useState } from "react";
+import * as React from "react";
+import { useEffect, useState } from "react";
 import {
   useEstimateModelTraining,
   useEstimateModelServing,
@@ -20,10 +21,12 @@ import {
   type AimlTrainingResult,
   type AimlServingInputs,
   type AimlServingResult,
+  type CpuTrainingTier,
   type GpuTrainingTier,
   type MlModelType,
   type RetrainCadence,
   type ServingCompute,
+  type TrainingCompute,
   useUseCasesStore,
 } from "@/lib/use-cases-store";
 
@@ -62,6 +65,12 @@ const GPU_TIER_LABELS: Record<GpuTrainingTier, string> = {
   large: "Large (H100 ×8, p5.48xlarge)",
 };
 
+const CPU_TIER_LABELS: Record<CpuTrainingTier, string> = {
+  small: "Small (i3.2xlarge — single node)",
+  medium: "Medium (i3.4xlarge — single node)",
+  large: "Large (i3.4xlarge × 4 — distributed)",
+};
+
 // =====================================================================
 // Training form
 // =====================================================================
@@ -94,11 +103,24 @@ export function AimlTrainingForm({
     onInputsChange({ ...inputs, model_type: t });
   const setCadence = (c: RetrainCadence) =>
     onInputsChange({ ...inputs, retrain_cadence: c });
-  const setTier = (val: string) =>
-    onInputsChange({
-      ...inputs,
-      gpu_tier: val === "auto" ? null : (val as GpuTrainingTier),
-    });
+  const setTrainingCompute = (c: TrainingCompute) =>
+    onInputsChange({ ...inputs, training_compute: c });
+  const setTier = (val: string) => {
+    if (inputs.training_compute === "cpu") {
+      onInputsChange({
+        ...inputs,
+        cpu_tier: val === "auto" ? null : (val as CpuTrainingTier),
+      });
+    } else {
+      onInputsChange({
+        ...inputs,
+        gpu_tier: val === "auto" ? null : (val as GpuTrainingTier),
+      });
+    }
+  };
+
+  const currentTier =
+    inputs.training_compute === "cpu" ? inputs.cpu_tier : inputs.gpu_tier;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +129,9 @@ export function AimlTrainingForm({
       num_models: parseInt(numModels, 10) || 1,
       retrain_cadence: inputs.retrain_cadence,
       training_data_gb_per_model: parseFloat(dataGb),
+      training_compute: inputs.training_compute,
       gpu_tier: inputs.gpu_tier,
+      cpu_tier: inputs.cpu_tier,
       hours_per_run: hoursPerRun ? parseFloat(hoursPerRun) : null,
       training_period_months: parseInt(months, 10) || 6,
     };
@@ -160,28 +184,53 @@ export function AimlTrainingForm({
           <NumInput value={dataGb} setValue={setDataGb} placeholder="e.g. 50" min="0.1" step="0.1" />
         </Field>
 
-        <Field
-          n={5}
-          question="GPU tier (leave on Auto to pick from model type + data size)"
-          example="Auto"
-        >
-          <Select value={inputs.gpu_tier ?? "auto"} onValueChange={setTier}>
+        <Field n={5} question="CPU or GPU training?" example="GPU (recommended for deep learning)">
+          <Select
+            value={inputs.training_compute}
+            onValueChange={(v) => setTrainingCompute(v as TrainingCompute)}
+          >
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">Auto (recommended)</SelectItem>
-              {(Object.keys(GPU_TIER_LABELS) as GpuTrainingTier[]).map((k) => (
-                <SelectItem key={k} value={k}>
-                  {GPU_TIER_LABELS[k]}
-                </SelectItem>
-              ))}
+              <SelectItem value="gpu">GPU — deep learning, LLM fine-tuning, embeddings</SelectItem>
+              <SelectItem value="cpu">CPU — classical ML (XGBoost, sklearn, LightGBM)</SelectItem>
             </SelectContent>
           </Select>
         </Field>
 
         <Field
           n={6}
+          question={
+            inputs.training_compute === "cpu"
+              ? "CPU tier (leave on Auto to pick from data size)"
+              : "GPU tier (leave on Auto to pick from model type + data size)"
+          }
+          example="Auto"
+        >
+          <Select value={currentTier ?? "auto"} onValueChange={setTier}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">Auto (recommended)</SelectItem>
+              {inputs.training_compute === "cpu"
+                ? (Object.keys(CPU_TIER_LABELS) as CpuTrainingTier[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {CPU_TIER_LABELS[k]}
+                    </SelectItem>
+                  ))
+                : (Object.keys(GPU_TIER_LABELS) as GpuTrainingTier[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {GPU_TIER_LABELS[k]}
+                    </SelectItem>
+                  ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
+        <Field
+          n={7}
           question="Hours per training run (leave blank to auto-estimate)"
           example="2 hours (auto-estimated)"
         >
@@ -194,7 +243,7 @@ export function AimlTrainingForm({
           />
         </Field>
 
-        <Field n={7} question="Training period in months" example="6 months">
+        <Field n={8} question="Training period in months" example="6 months">
           <NumInput value={months} setValue={setMonths} placeholder="e.g. 6" min="1" max="120" step="1" />
         </Field>
 
@@ -241,9 +290,13 @@ export function AimlTrainingForm({
             <ol className="space-y-2 text-xs mt-3">
               <Step
                 n={1}
-                title="GPU tier"
-                formula="From model type + data size (auto), or user override"
-                math={`${result.gpu_tier_label} — ${result.gpu_model} on ${result.instance_family}`}
+                title={result.training_compute === "cpu" ? "CPU tier" : "GPU tier"}
+                formula={
+                  result.training_compute === "cpu"
+                    ? "From data size (auto), or user override"
+                    : "From model type + data size (auto), or user override"
+                }
+                math={`${result.tier_label} — ${result.compute_model} on ${result.instance_family}`}
               />
               <Step
                 n={2}
@@ -263,21 +316,37 @@ export function AimlTrainingForm({
               />
               <Step
                 n={4}
-                title="GPU-hours per month (all models)"
-                formula="hours/run × runs/mo × #models × GPUs/run"
-                math={`${num(result.hours_per_run, 2)} × ${num(result.runs_per_month, 2)} × ${result.num_models} × ${result.gpus_per_run} = ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.gpus_per_run, 2)} GPU-hr`}
+                title={
+                  result.training_compute === "cpu"
+                    ? "Worker-hours per month (all models)"
+                    : "GPU-hours per month (all models)"
+                }
+                formula={
+                  result.training_compute === "cpu"
+                    ? "hours/run × runs/mo × #models × workers/run"
+                    : "hours/run × runs/mo × #models × GPUs/run"
+                }
+                math={`${num(result.hours_per_run, 2)} × ${num(result.runs_per_month, 2)} × ${result.num_models} × ${result.units_per_run} = ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.units_per_run, 2)} ${result.training_compute === "cpu" ? "worker-hr" : "GPU-hr"}`}
               />
               <Step
                 n={5}
-                title="Monthly DBU cost (post-Barclays discount)"
-                formula="DBU/hr/GPU × $DBU × (1 − discount) × GPU-hrs"
-                math={`${num(result.dbu_per_hour_per_gpu, 2)} × $${result.list_dbu_price} × (1 − ${result.barclays_discount}) × ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.gpus_per_run, 2)} = ${usd(result.dbu_monthly)}`}
+                title="Monthly DBU cost"
+                formula={
+                  result.training_compute === "cpu"
+                    ? "DBU/hr/worker × $DBU × worker-hrs"
+                    : "DBU/hr/GPU × $DBU × GPU-hrs"
+                }
+                math={`${num(result.dbu_per_hour_per_unit, 2)} × $${result.list_dbu_price} × ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.units_per_run, 2)} = ${usd(result.dbu_monthly)}`}
               />
               <Step
                 n={6}
                 title="Monthly AWS EC2 cost"
-                formula="AWS $/hr/GPU × GPU-hrs"
-                math={`$${num(result.aws_hourly_per_gpu, 4)} × ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.gpus_per_run, 2)} = ${usd(result.aws_monthly)}`}
+                formula={
+                  result.training_compute === "cpu"
+                    ? "AWS $/hr/worker × worker-hrs"
+                    : "AWS $/hr/GPU × GPU-hrs"
+                }
+                math={`$${num(result.aws_hourly_per_unit, 4)} × ${num(result.hours_per_run * result.runs_per_month * result.num_models * result.units_per_run, 2)} = ${usd(result.aws_monthly)}`}
               />
               <Step
                 n={7}
@@ -321,6 +390,21 @@ export function AimlServingForm({
   const [recordsPerRun, setRecordsPerRun] = useState(String(inputs.records_per_run));
   const [latencyPerRecord, setLatencyPerRecord] = useState(String(inputs.latency_per_record_sec));
   const [runsPerMonth, setRunsPerMonth] = useState(String(inputs.runs_per_month));
+
+  // Keep local form state in sync with the parent's `inputs` prop. Without
+  // this, switching use cases (or mode/compute toggles that re-derive
+  // defaults) leaves stale values in the form.
+  useEffect(() => {
+    setQps(String(inputs.queries_per_second));
+    setLatency(String(inputs.model_execution_latency_sec));
+    setUptime(String(inputs.uptime_hours_per_day));
+    setDays(String(inputs.days_per_month));
+    setMonths(String(inputs.months));
+    setModelSize(inputs.model_size_gb == null ? "" : String(inputs.model_size_gb));
+    setRecordsPerRun(String(inputs.records_per_run));
+    setLatencyPerRecord(String(inputs.latency_per_record_sec));
+    setRunsPerMonth(String(inputs.runs_per_month));
+  }, [inputs]);
 
   const estimate = useEstimateModelServing({
     mutation: { onSuccess: (data) => onResult(data.data) },
@@ -502,16 +586,17 @@ export function AimlServingForm({
             {result.mode === "realtime" ? (
               <ol className="space-y-2 text-xs mt-3">
                 <Step n={1} title="Average concurrency" formula="QPS × latency"
-                  math={`${qps} × ${latency} = ${num(result.avg_concurrency, 2)}`} />
-                <Step n={2} title="Endpoint tier" formula="Smallest tier whose max-concurrency fits"
+                  math={`${qps} × ${latency} = ${num(result.avg_concurrency, 2)} concurrent requests`} />
+                <Step n={2} title="Endpoint tier" formula="Smallest tier whose max-concurrency fits the load"
                   math={`${result.tier_label} (min ${result.min_concurrency} · max ${result.max_concurrency})`} />
-                <Step n={3} title="DBUs per hour" formula="tier max-DBUs × utilization (floored at min)"
-                  math={`utilization ${(result.utilization * 100).toFixed(1)}% → ${num(result.dbu_per_hour, 2)} DBU/hr`} />
+                <Step n={3} title="DBUs per hour (provisioned)"
+                  formula="Endpoint bills at the tier's DBU/hr regardless of request volume"
+                  math={`${num(result.dbu_per_hour, 2)} DBU/hr`} />
                 <Step n={4} title="Billable hours per day"
                   formula={result.compute === "cpu" ? "uptime hrs if scale-to-zero, else 24" : "GPU endpoints don't scale to zero (24h/day)"}
                   math={`${result.billable_hours_per_day} hrs/day`} />
-                <Step n={5} title="Monthly cost" formula="$/hr × hrs/day × days/mo (post-discount)"
-                  math={`${usd(result.cost_per_hour)} × ${result.billable_hours_per_day} × ${days} = ${usd(result.monthly_cost)}`} />
+                <Step n={5} title="Monthly cost" formula="DBU/hr × $/DBU × hrs/day × days/mo"
+                  math={`${num(result.dbu_per_hour, 2)} × $${result.list_dbu_price} × ${result.billable_hours_per_day} × ${days} = ${usd(result.monthly_cost)}`} />
                 <Step n={6} title="Total over period" formula="monthly × months"
                   math={`${usd(result.monthly_cost)} × ${result.months} = ${usd(result.total_cost)}`} />
               </ol>
@@ -525,12 +610,12 @@ export function AimlServingForm({
                   math={`${num(result.batch_runtime_hours_per_run, 2)} × ${runsPerMonth} = ${num(result.batch_runtime_hours_per_month, 2)} hrs`} />
                 <Step n={3} title="Compute tier" formula="Smallest tier that fits model size (GPU) or default (CPU)"
                   math={`${result.tier_label}`} />
-                <Step n={4} title="DBUs per hour (full utilization)"
-                  formula="Batch jobs saturate the tier"
+                <Step n={4} title="DBUs per hour"
+                  formula="Job runs at the tier's full DBU/hr while active"
                   math={`${num(result.dbu_per_hour, 2)} DBU/hr`} />
                 <Step n={5} title="Monthly cost"
-                  formula="$/hr × runtime hrs/month (post-discount)"
-                  math={`${usd(result.cost_per_hour)} × ${num(result.batch_runtime_hours_per_month, 2)} = ${usd(result.monthly_cost)}`} />
+                  formula="DBU/hr × $/DBU × runtime hrs/month"
+                  math={`${num(result.dbu_per_hour, 2)} × $${result.list_dbu_price} × ${num(result.batch_runtime_hours_per_month, 2)} = ${usd(result.monthly_cost)}`} />
                 <Step n={6} title="Total over period" formula="monthly × months"
                   math={`${usd(result.monthly_cost)} × ${result.months} = ${usd(result.total_cost)}`} />
               </ol>

@@ -3,3 +3,13 @@ command: ["uvicorn", "sizing_tool.backend.app:app", "--workers", "2"]
 env:
   - name: "DATABRICKS_SQL_WAREHOUSE_ID"
     valueFrom: "sql_warehouse"
+  # Where the pricing tables live in UC. The app SP needs USE CATALOG +
+  # CREATE SCHEMA + CREATE TABLE on the schema below. Change these for
+  # a different deployment.
+  - name: "SIZING_TOOL_PRICING_CATALOG"
+    value: "shreya_serverless_catalog"
+  - name: "SIZING_TOOL_PRICING_SCHEMA"
+    value: "sizing_tool"
+  # Lakebase instance name (required by DatabaseConfig at startup).
+  - name: "PGAPPNAME"
+    value: "sizing-tool"

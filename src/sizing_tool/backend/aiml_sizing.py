@@ -17,20 +17,20 @@ Tier picks and DBU rates come from the UC-backed PricingRegistry. Edit
 
 from __future__ import annotations
 
-from math import ceil
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
 from .pricing import (
     DEFAULT_REGION,
+    CpuTrainingTier,
     GpuTrainingTier,
     ServingCompute,
     ServingTierLit,
     ServingTierRow,
+    TrainingCompute,
     get_pricing,
 )
-from .regions import hourly_price
 
 # ----------------------------------------------------------------------
 # Domain enums
@@ -86,7 +86,7 @@ def suggest_gpu_tier(model_type: MlModelType, training_data_gb: float) -> GpuTra
 
 
 def suggest_hours_per_run(tier: GpuTrainingTier, training_data_gb: float) -> float:
-    """Crude estimate of training-hours per run from data size + tier throughput.
+    """Crude estimate of training-hours per run from data size + GPU tier throughput.
 
     Throughput is a proxy: how many GB the tier can churn through per hour.
     These are deliberate ball-parks — the customer should override if they
@@ -96,6 +96,26 @@ def suggest_hours_per_run(tier: GpuTrainingTier, training_data_gb: float) -> flo
         "small": 20.0,    # A10G: lightweight DL, embeddings
         "medium": 100.0,  # A100 × 8: fine-tuning workloads
         "large": 400.0,   # H100 × 8: large LLM fine-tuning
+    }
+    raw = training_data_gb / throughput_gb_per_hr[tier]
+    return max(0.5, round(raw, 2))
+
+
+def suggest_cpu_tier(training_data_gb: float) -> CpuTrainingTier:
+    """Pick a CPU tier purely from data size."""
+    if training_data_gb > 500:
+        return "large"
+    if training_data_gb > 50:
+        return "medium"
+    return "small"
+
+
+def suggest_cpu_hours_per_run(tier: CpuTrainingTier, training_data_gb: float) -> float:
+    """CPU training throughput is much lower than GPU — rough estimates."""
+    throughput_gb_per_hr: dict[CpuTrainingTier, float] = {
+        "small": 5.0,
+        "medium": 15.0,
+        "large": 50.0,  # 4-worker distributed
     }
     raw = training_data_gb / throughput_gb_per_hr[tier]
     return max(0.5, round(raw, 2))
@@ -111,7 +131,9 @@ class ModelTrainingIn(BaseModel):
     num_models: int = Field(default=1, gt=0, description="How many distinct models are trained/retrained regularly")
     retrain_cadence: RetrainCadence = Field(default="monthly", description="How often each model is retrained")
     training_data_gb_per_model: float = Field(default=50, gt=0, description="Training data size per model (GB)")
-    gpu_tier: Optional[GpuTrainingTier] = Field(default=None, description="GPU tier; if omitted, auto-picked from model type + data size")
+    training_compute: TrainingCompute = Field(default="gpu", description="cpu = classical ML on Jobs Compute; gpu = deep learning / fine-tuning on GPU")
+    gpu_tier: Optional[GpuTrainingTier] = Field(default=None, description="GPU tier (when training_compute=gpu); if omitted, auto-picked from model type + data size")
+    cpu_tier: Optional[CpuTrainingTier] = Field(default=None, description="CPU tier (when training_compute=cpu); if omitted, auto-picked from data size")
     hours_per_run: Optional[float] = Field(default=None, gt=0, description="Hours per training run; if omitted, auto-estimated from data size + tier")
     training_period_months: int = Field(default=6, gt=0, le=120, description="How many months to project training costs")
     region: str = Field(default=DEFAULT_REGION)
@@ -124,22 +146,24 @@ class ModelTrainingOut(BaseModel):
     runs_per_month: float
     training_data_gb_per_model: float
 
-    # Tier resolved (auto-picked if user didn't set)
-    gpu_tier: GpuTrainingTier
-    gpu_tier_label: str
-    gpu_model: str
+    # Compute resolved (cpu / gpu) — and the tier within that compute.
+    # The fields below use neutral "unit" terminology: "unit" = 1 GPU when
+    # training_compute=gpu, 1 worker node when training_compute=cpu.
+    training_compute: TrainingCompute
+    tier: str                  # "small" | "medium" | "large"
+    tier_label: str
+    compute_model: str         # "A10G" / "A100" / "H100" for GPU; instance name for CPU
     instance_family: str
-    gpus_per_run: int
+    units_per_run: int         # GPUs per instance (GPU) or worker nodes per run (CPU)
 
     hours_per_run: float
     hours_per_run_source: Literal["user", "auto"]
 
-    # Pricing
-    dbu_per_hour_per_gpu: float
+    # Pricing (list, no customer discount applied to ML rates)
+    dbu_per_hour_per_unit: float
     list_dbu_price: float
-    barclays_discount: float
-    cost_per_hour_per_gpu: float
-    aws_hourly_per_gpu: float
+    cost_per_hour_per_unit: float
+    aws_hourly_per_unit: float
 
     # Monthly costs (all models combined)
     dbu_monthly: float
@@ -151,40 +175,75 @@ class ModelTrainingOut(BaseModel):
 
 def calculate_model_training(inp: ModelTrainingIn) -> ModelTrainingOut:
     pricing = get_pricing()
-
-    tier_key: GpuTrainingTier = inp.gpu_tier or suggest_gpu_tier(
-        inp.model_type, inp.training_data_gb_per_model
-    )
-    tier = pricing.gpu_training_tiers[tier_key]
-
-    if inp.hours_per_run is not None and inp.hours_per_run > 0:
-        hours = float(inp.hours_per_run)
-        hours_source: Literal["user", "auto"] = "user"
-    else:
-        hours = suggest_hours_per_run(tier_key, inp.training_data_gb_per_model)
-        hours_source = "auto"
-
     rpm = runs_per_month(inp.retrain_cadence, inp.training_period_months)
 
-    # GPUs per run = GPUs that come with the tier's instance (e.g. Medium =
-    # 8× A100 on a p4d.24xlarge). One instance per run; if customers need
-    # multi-node parallelism that's a separate conversation.
-    gpus_per_run = tier.gpus_per_instance
+    if inp.training_compute == "cpu":
+        cpu_tier_key: CpuTrainingTier = inp.cpu_tier or suggest_cpu_tier(
+            inp.training_data_gb_per_model
+        )
+        cpu_tier = pricing.cpu_training_tiers[cpu_tier_key]
+        if inp.hours_per_run is not None and inp.hours_per_run > 0:
+            hours = float(inp.hours_per_run)
+            hours_source: Literal["user", "auto"] = "user"
+        else:
+            hours = suggest_cpu_hours_per_run(cpu_tier_key, inp.training_data_gb_per_model)
+            hours_source = "auto"
 
-    # Cost per run = per-GPU $/hr × gpus × hours
-    dbu_per_hour = tier.dbu_per_hour_per_gpu * gpus_per_run
-    aws_per_hour = tier.aws_hourly_per_gpu * gpus_per_run
+        units = cpu_tier.workers_per_run
+        dbu_per_hour = cpu_tier.dbu_per_hour_per_worker * units
+        aws_per_hour = cpu_tier.aws_hourly_per_worker * units
+        dbu_cost_per_hour = dbu_per_hour * cpu_tier.list_dbu_price
 
-    # GPU Jobs Compute (post-Barclays discount)
-    dbu_cost_per_hour = (
-        dbu_per_hour * tier.list_dbu_price * (1.0 - tier.barclays_discount)
+        monthly_unit_hours = hours * rpm * inp.num_models
+        dbu_monthly = dbu_cost_per_hour * monthly_unit_hours
+        aws_monthly = aws_per_hour * monthly_unit_hours
+        monthly_cost = dbu_monthly + aws_monthly
+
+        return ModelTrainingOut(
+            model_type=inp.model_type,
+            num_models=inp.num_models,
+            retrain_cadence=inp.retrain_cadence,
+            runs_per_month=rpm,
+            training_data_gb_per_model=inp.training_data_gb_per_model,
+            training_compute="cpu",
+            tier=cpu_tier_key,
+            tier_label=cpu_tier.label,
+            compute_model=cpu_tier.instance_family,
+            instance_family=cpu_tier.instance_family,
+            units_per_run=units,
+            hours_per_run=hours,
+            hours_per_run_source=hours_source,
+            dbu_per_hour_per_unit=cpu_tier.dbu_per_hour_per_worker,
+            list_dbu_price=cpu_tier.list_dbu_price,
+            cost_per_hour_per_unit=cpu_tier.cost_per_hour_per_worker,
+            aws_hourly_per_unit=cpu_tier.aws_hourly_per_worker,
+            dbu_monthly=dbu_monthly,
+            aws_monthly=aws_monthly,
+            monthly_cost=monthly_cost,
+            months=inp.training_period_months,
+            total_cost=monthly_cost * inp.training_period_months,
+        )
+
+    # --- GPU path ---
+    gpu_tier_key: GpuTrainingTier = inp.gpu_tier or suggest_gpu_tier(
+        inp.model_type, inp.training_data_gb_per_model
     )
+    gpu_tier = pricing.gpu_training_tiers[gpu_tier_key]
+    if inp.hours_per_run is not None and inp.hours_per_run > 0:
+        hours = float(inp.hours_per_run)
+        hours_source = "user"
+    else:
+        hours = suggest_hours_per_run(gpu_tier_key, inp.training_data_gb_per_model)
+        hours_source = "auto"
 
-    monthly_gpu_hours_per_model = hours * rpm
-    monthly_gpu_hours_total = monthly_gpu_hours_per_model * inp.num_models
+    units = gpu_tier.gpus_per_instance
+    dbu_per_hour = gpu_tier.dbu_per_hour_per_gpu * units
+    aws_per_hour = gpu_tier.aws_hourly_per_gpu * units
+    dbu_cost_per_hour = dbu_per_hour * gpu_tier.list_dbu_price
 
-    dbu_monthly = dbu_cost_per_hour * monthly_gpu_hours_total
-    aws_monthly = aws_per_hour * monthly_gpu_hours_total
+    monthly_unit_hours = hours * rpm * inp.num_models
+    dbu_monthly = dbu_cost_per_hour * monthly_unit_hours
+    aws_monthly = aws_per_hour * monthly_unit_hours
     monthly_cost = dbu_monthly + aws_monthly
 
     return ModelTrainingOut(
@@ -193,18 +252,18 @@ def calculate_model_training(inp: ModelTrainingIn) -> ModelTrainingOut:
         retrain_cadence=inp.retrain_cadence,
         runs_per_month=rpm,
         training_data_gb_per_model=inp.training_data_gb_per_model,
-        gpu_tier=tier_key,
-        gpu_tier_label=tier.label,
-        gpu_model=tier.gpu_model,
-        instance_family=tier.instance_family,
-        gpus_per_run=gpus_per_run,
+        training_compute="gpu",
+        tier=gpu_tier_key,
+        tier_label=gpu_tier.label,
+        compute_model=gpu_tier.gpu_model,
+        instance_family=gpu_tier.instance_family,
+        units_per_run=units,
         hours_per_run=hours,
         hours_per_run_source=hours_source,
-        dbu_per_hour_per_gpu=tier.dbu_per_hour_per_gpu,
-        list_dbu_price=tier.list_dbu_price,
-        barclays_discount=tier.barclays_discount,
-        cost_per_hour_per_gpu=tier.cost_per_hour_per_gpu,
-        aws_hourly_per_gpu=tier.aws_hourly_per_gpu,
+        dbu_per_hour_per_unit=gpu_tier.dbu_per_hour_per_gpu,
+        list_dbu_price=gpu_tier.list_dbu_price,
+        cost_per_hour_per_unit=gpu_tier.cost_per_hour_per_gpu,
+        aws_hourly_per_unit=gpu_tier.aws_hourly_per_gpu,
         dbu_monthly=dbu_monthly,
         aws_monthly=aws_monthly,
         monthly_cost=monthly_cost,
@@ -270,21 +329,19 @@ class ModelServingOut(BaseModel):
     tier: ServingTierLit
     tier_label: str
 
-    # Real-time-flavoured (set to 0 / "" in batch mode)
+    # Real-time-flavoured (set to 0 in batch mode)
     avg_concurrency: float
     min_concurrency: int
     max_concurrency: int
-    utilization: float
 
     # Batch-flavoured (set to 0 in real-time mode)
     batch_runtime_hours_per_run: float
     batch_runtime_hours_per_month: float
     batch_runs_per_month: float
 
-    dbu_per_hour: float          # effective DBU/hr being billed
+    dbu_per_hour: float          # tier's provisioned DBU/hr
     list_dbu_price: float
-    barclays_discount: float
-    cost_per_hour: float         # post-discount $/hr at current utilization
+    cost_per_hour: float         # list $/hr for the provisioned tier (no customer discount)
     billable_hours_per_day: float
 
     dbu_monthly: float
@@ -294,6 +351,19 @@ class ModelServingOut(BaseModel):
 
 
 def calculate_model_serving(inp: ModelServingIn) -> ModelServingOut:
+    """Provisioned-endpoint model serving cost.
+
+    Real-time: endpoint runs at the chosen tier's DBU/hr rate for all
+    billable hours (24h/day, or `uptime_hours_per_day` if scale-to-zero).
+    Concurrency = QPS × latency is used ONLY to pick the smallest tier
+    that can absorb the request load — we do not scale price by
+    utilization, because Databricks Model Serving bills for provisioned
+    capacity, not request volume.
+
+    Batch: pick the smallest tier large enough for the model and run it
+    for the time the batch job actually takes
+    (records × latency_per_record / 3600 hours per run).
+    """
     pricing = get_pricing()
     tiers = pricing.cpu_serving_tiers if inp.compute == "cpu" else pricing.gpu_serving_tiers
     if not tiers:
@@ -302,19 +372,12 @@ def calculate_model_serving(inp: ModelServingIn) -> ModelServingOut:
     model_size_for_picker = inp.model_size_gb if inp.compute == "gpu" else None
 
     if inp.mode == "batch":
-        # Batch: throughput required during the run = records / (runtime budget).
-        # We don't have a runtime budget — instead we treat the run as "saturate
-        # the tier at full utilization." Pick a tier based on model size (GPU)
-        # or just the smallest CPU tier; runtime is governed by latency per
-        # record.
         chosen = pick_serving_tier(tiers, 1.0, model_size_gb=model_size_for_picker)
-        # Per-run runtime in hours = records × per-record latency / 3600
         runtime_hr_per_run = inp.records_per_run * inp.latency_per_record_sec / 3600.0
         runtime_hr_per_month = runtime_hr_per_run * inp.runs_per_month
 
-        # Batch jobs run at full utilization while active; no min/max scaling.
         dbu_per_hour = chosen.dbu_per_hour_at_max
-        cost_per_hour = dbu_per_hour * chosen.list_dbu_price * (1.0 - chosen.barclays_discount)
+        cost_per_hour = dbu_per_hour * chosen.list_dbu_price
         dbu_monthly = dbu_per_hour * runtime_hr_per_month
         monthly_cost = cost_per_hour * runtime_hr_per_month
 
@@ -326,13 +389,11 @@ def calculate_model_serving(inp: ModelServingIn) -> ModelServingOut:
             avg_concurrency=0.0,
             min_concurrency=chosen.min_concurrency,
             max_concurrency=chosen.max_concurrency,
-            utilization=1.0,
             batch_runtime_hours_per_run=runtime_hr_per_run,
             batch_runtime_hours_per_month=runtime_hr_per_month,
             batch_runs_per_month=inp.runs_per_month,
             dbu_per_hour=dbu_per_hour,
             list_dbu_price=chosen.list_dbu_price,
-            barclays_discount=chosen.barclays_discount,
             cost_per_hour=cost_per_hour,
             billable_hours_per_day=runtime_hr_per_month / max(inp.days_per_month, 1),
             dbu_monthly=dbu_monthly,
@@ -341,16 +402,12 @@ def calculate_model_serving(inp: ModelServingIn) -> ModelServingOut:
             total_cost=monthly_cost * inp.months,
         )
 
-    # --- Real-time path (existing logic) ---
+    # --- Real-time path ---
     avg_concurrency = inp.queries_per_second * inp.model_execution_latency_sec
     chosen = pick_serving_tier(tiers, avg_concurrency, model_size_gb=model_size_for_picker)
 
-    util = max(0.0, min(1.0, avg_concurrency / chosen.max_concurrency))
-    dbu_per_hour = chosen.dbu_per_hour_at_max * util
-    # Floor at the tier's min provisioned size.
-    min_util = chosen.min_concurrency / chosen.max_concurrency
-    dbu_per_hour = max(dbu_per_hour, chosen.dbu_per_hour_at_max * min_util)
-    cost_per_hour = dbu_per_hour * chosen.list_dbu_price * (1.0 - chosen.barclays_discount)
+    dbu_per_hour = chosen.dbu_per_hour_at_max
+    cost_per_hour = dbu_per_hour * chosen.list_dbu_price
 
     if inp.compute == "cpu" and inp.scale_to_zero:
         billable_hours = inp.uptime_hours_per_day
@@ -368,13 +425,11 @@ def calculate_model_serving(inp: ModelServingIn) -> ModelServingOut:
         avg_concurrency=avg_concurrency,
         min_concurrency=chosen.min_concurrency,
         max_concurrency=chosen.max_concurrency,
-        utilization=util,
         batch_runtime_hours_per_run=0.0,
         batch_runtime_hours_per_month=0.0,
         batch_runs_per_month=0.0,
         dbu_per_hour=dbu_per_hour,
         list_dbu_price=chosen.list_dbu_price,
-        barclays_discount=chosen.barclays_discount,
         cost_per_hour=cost_per_hour,
         billable_hours_per_day=billable_hours,
         dbu_monthly=dbu_monthly,
