@@ -13,7 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
   BarChart3,
-  Brain,
   Database,
   Trash2,
   Workflow,
@@ -24,11 +23,8 @@ import { EtlDevForm } from "@/components/etl-dev-form";
 import { SqlForm } from "@/components/sql-form";
 import { SqlDevForm } from "@/components/sql-dev-form";
 import { BiDailyForm } from "@/components/bi-daily-form";
-import { AimlTrainingForm, AimlServingForm } from "@/components/aiml-form";
 import { RegionSelector } from "@/components/region-selector";
 import {
-  AIML_SERVING_DEFAULT_INPUTS,
-  AIML_TRAINING_DEFAULT_INPUTS,
   BI_DAILY_DEFAULT_INPUTS,
   ETL_DEV_DEFAULT_INPUTS,
   SQL_DEFAULT_INPUTS,
@@ -54,7 +50,6 @@ const WORKLOAD_ICONS: Record<WorkloadKind, React.ReactNode> = {
   etl: <Workflow className="h-5 w-5" />,
   sql: <Database className="h-5 w-5" />,
   bi: <BarChart3 className="h-5 w-5" />,
-  aiml: <Brain className="h-5 w-5" />,
 };
 
 function UseCaseDetail() {
@@ -84,12 +79,6 @@ function UseCaseDetail() {
   const toggleBiDaily = useUseCasesStore((s) => s.toggleBiDaily);
   const setBiDailyInputs = useUseCasesStore((s) => s.setBiDailyInputs);
   const setBiDailyResult = useUseCasesStore((s) => s.setBiDailyResult);
-  const toggleAimlTraining = useUseCasesStore((s) => s.toggleAimlTraining);
-  const setAimlTrainingInputs = useUseCasesStore((s) => s.setAimlTrainingInputs);
-  const setAimlTrainingResult = useUseCasesStore((s) => s.setAimlTrainingResult);
-  const toggleAimlServing = useUseCasesStore((s) => s.toggleAimlServing);
-  const setAimlServingInputs = useUseCasesStore((s) => s.setAimlServingInputs);
-  const setAimlServingResult = useUseCasesStore((s) => s.setAimlServingResult);
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(useCase?.name ?? "");
@@ -184,8 +173,8 @@ function UseCaseDetail() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            {(["etl", "sql", "bi", "aiml"] as WorkloadKind[]).map((k) => {
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+            {(["etl", "sql", "bi"] as WorkloadKind[]).map((k) => {
               const enabled = useCase.workloads[k].enabled;
               return (
                 <button
@@ -209,21 +198,18 @@ function UseCaseDetail() {
 
       {(useCase.workloads.etl.enabled ||
         useCase.workloads.sql.enabled ||
-        useCase.workloads.bi.enabled ||
-        useCase.workloads.aiml.enabled) && (
+        useCase.workloads.bi.enabled) && (
         <Tabs
           defaultValue={
             useCase.workloads.etl.enabled
               ? "etl"
               : useCase.workloads.sql.enabled
                 ? "sql"
-                : useCase.workloads.bi.enabled
-                  ? "bi"
-                  : "aiml"
+                : "bi"
           }
           className="space-y-6"
         >
-          <TabsList className="grid grid-cols-4 w-full">
+          <TabsList className="grid grid-cols-3 w-full">
             <TabsTrigger value="etl" disabled={!useCase.workloads.etl.enabled}>
               <Workflow className="h-4 w-4 mr-2" /> ETL
             </TabsTrigger>
@@ -232,9 +218,6 @@ function UseCaseDetail() {
             </TabsTrigger>
             <TabsTrigger value="bi" disabled={!useCase.workloads.bi.enabled}>
               <BarChart3 className="h-4 w-4 mr-2" /> BI
-            </TabsTrigger>
-            <TabsTrigger value="aiml" disabled={!useCase.workloads.aiml.enabled}>
-              <Brain className="h-4 w-4 mr-2" /> AI / ML
             </TabsTrigger>
           </TabsList>
 
@@ -516,106 +499,6 @@ function UseCaseDetail() {
       )}
           </TabsContent>
 
-          <TabsContent value="aiml" className="space-y-6">
-            {useCase.workloads.aiml.enabled && (
-        <>
-          {/* Training sub-toggle */}
-          <Card className="border-primary/20">
-            <CardHeader className="flex flex-row items-start justify-between gap-3">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Brain className="h-4 w-4 text-primary" />
-                  Model Training (and retraining)
-                </CardTitle>
-                <CardDescription>
-                  Periodic GPU jobs that train or retrain models. Pick the
-                  model type, cadence, and data size — we'll auto-suggest a
-                  GPU tier and hours per run.
-                </CardDescription>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant={
-                  useCase.workloads.aiml.aimlTrainingEnabled ? "default" : "outline"
-                }
-                onClick={() =>
-                  toggleAimlTraining(
-                    useCase.id,
-                    !useCase.workloads.aiml.aimlTrainingEnabled,
-                  )
-                }
-              >
-                {useCase.workloads.aiml.aimlTrainingEnabled
-                  ? "Included"
-                  : "Add training"}
-              </Button>
-            </CardHeader>
-            {useCase.workloads.aiml.aimlTrainingEnabled && (
-              <CardContent>
-                <AimlTrainingForm
-                  inputs={
-                    useCase.workloads.aiml.aimlTrainingInputs ??
-                    AIML_TRAINING_DEFAULT_INPUTS
-                  }
-                  result={useCase.workloads.aiml.aimlTrainingResult}
-                  region={region}
-                  onInputsChange={(inp) => setAimlTrainingInputs(useCase.id, inp)}
-                  onResult={(r) => setAimlTrainingResult(useCase.id, r)}
-                />
-              </CardContent>
-            )}
-          </Card>
-
-          {/* Serving sub-toggle */}
-          <Card className="border-primary/20">
-            <CardHeader className="flex flex-row items-start justify-between gap-3">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Brain className="h-4 w-4 text-primary" />
-                  Model Serving
-                </CardTitle>
-                <CardDescription>
-                  Production endpoint that serves your trained model.
-                  Concurrency = QPS × latency picks the right serving tier.
-                </CardDescription>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant={
-                  useCase.workloads.aiml.aimlServingEnabled ? "default" : "outline"
-                }
-                onClick={() =>
-                  toggleAimlServing(
-                    useCase.id,
-                    !useCase.workloads.aiml.aimlServingEnabled,
-                  )
-                }
-              >
-                {useCase.workloads.aiml.aimlServingEnabled
-                  ? "Included"
-                  : "Add serving"}
-              </Button>
-            </CardHeader>
-            {useCase.workloads.aiml.aimlServingEnabled && (
-              <CardContent>
-                <AimlServingForm
-                  inputs={
-                    useCase.workloads.aiml.aimlServingInputs ??
-                    AIML_SERVING_DEFAULT_INPUTS
-                  }
-                  result={useCase.workloads.aiml.aimlServingResult}
-                  region={region}
-                  onInputsChange={(inp) => setAimlServingInputs(useCase.id, inp)}
-                  onResult={(r) => setAimlServingResult(useCase.id, r)}
-                />
-              </CardContent>
-            )}
-          </Card>
-        </>
-      )}
-          </TabsContent>
         </Tabs>
       )}
 

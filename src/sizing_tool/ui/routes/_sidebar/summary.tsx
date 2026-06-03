@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
   BarChart3,
-  Brain,
   Calculator,
   Database,
   Download,
@@ -42,7 +41,6 @@ const WORKLOAD_ICONS: Record<WorkloadKind, React.ReactNode> = {
   etl: <Workflow className="h-4 w-4" />,
   sql: <Database className="h-4 w-4" />,
   bi: <BarChart3 className="h-4 w-4" />,
-  aiml: <Brain className="h-4 w-4" />,
 };
 
 function Summary() {
@@ -97,19 +95,6 @@ function Summary() {
           bi_dev_inputs:
             uc.workloads.bi.enabled && uc.workloads.bi.biDevEnabled
               ? uc.workloads.bi.biDevInputs
-              : null,
-          aiml_enabled: uc.workloads.aiml.enabled,
-          aiml_training_enabled:
-            uc.workloads.aiml.enabled && !!uc.workloads.aiml.aimlTrainingEnabled,
-          aiml_training_inputs:
-            uc.workloads.aiml.enabled && uc.workloads.aiml.aimlTrainingEnabled
-              ? uc.workloads.aiml.aimlTrainingInputs
-              : null,
-          aiml_serving_enabled:
-            uc.workloads.aiml.enabled && !!uc.workloads.aiml.aimlServingEnabled,
-          aiml_serving_inputs:
-            uc.workloads.aiml.enabled && uc.workloads.aiml.aimlServingEnabled
-              ? uc.workloads.aiml.aimlServingInputs
               : null,
         })),
       };
@@ -257,7 +242,6 @@ function Summary() {
     etl: emptyDomain(),
     sql: emptyDomain(),
     bi: emptyDomain(),
-    aiml: emptyDomain(),
   };
   for (const uc of useCases) {
     const ucRegion = uc.region || region;

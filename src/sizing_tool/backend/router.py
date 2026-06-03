@@ -27,14 +27,6 @@ from .sql_sizing import (
     calculate_sql_dev_sizing,
     calculate_sql_sizing,
 )
-from .aiml_sizing import (
-    ModelServingIn,
-    ModelServingOut,
-    ModelTrainingIn,
-    ModelTrainingOut,
-    calculate_model_serving,
-    calculate_model_training,
-)
 
 router = create_router()
 
@@ -72,16 +64,6 @@ def estimate_sql_dev(inp: SqlDevSizingIn) -> SqlDevSizingOut:
 @router.post("/bi/daily-size", response_model=BiDailyOut, operation_id="estimateBiDaily")
 def estimate_bi_daily(inp: BiDailyInputs) -> BiDailyOut:
     return calculate_bi_daily_sizing(inp)
-
-
-@router.post("/aiml/train-size", response_model=ModelTrainingOut, operation_id="estimateModelTraining")
-def estimate_model_training(inp: ModelTrainingIn) -> ModelTrainingOut:
-    return calculate_model_training(inp)
-
-
-@router.post("/aiml/serve-size", response_model=ModelServingOut, operation_id="estimateModelServing")
-def estimate_model_serving(inp: ModelServingIn) -> ModelServingOut:
-    return calculate_model_serving(inp)
 
 
 @router.post("/export/xlsx", operation_id="exportXlsx")

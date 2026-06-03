@@ -14,10 +14,6 @@ from __future__ import annotations
 from typing import Literal, NamedTuple
 
 WarehouseSize = Literal["small", "medium", "large", "4x-large"]
-GpuTrainingTier = Literal["small", "medium", "large"]
-ServingCompute = Literal["cpu", "gpu"]
-ServingTier = Literal["small", "medium", "large", "xl", "2xl"]
-MlModelType = Literal["classical", "deep_learning", "llm_finetune", "embeddings"]
 
 
 class RegionSeed(NamedTuple):
@@ -100,76 +96,3 @@ CLUSTER_SHAPES: list[ClusterShapeSeed] = [
 ]
 
 
-# ---------------------------------------------------------------------
-# AI / ML pricing
-# ---------------------------------------------------------------------
-
-
-class GpuTrainingTierSeed(NamedTuple):
-    tier: GpuTrainingTier
-    label: str
-    gpu_model: str          # e.g. "A10G", "A100", "H100"
-    instance_family: str    # e.g. "g5.2xlarge", "p4d.24xlarge"
-    gpus_per_instance: int
-    aws_hourly_per_gpu: float   # USD/hr per GPU at list (Linux on-demand)
-    dbu_per_hour_per_gpu: float # GPU Jobs Compute DBUs/hr per GPU
-    list_dbu_price: float       # GPU Jobs DBU price (per DBU, USD list)
-    barclays_discount: float
-
-
-class ServingTierSeed(NamedTuple):
-    compute: ServingCompute     # "cpu" or "gpu"
-    tier: ServingTier
-    label: str
-    min_concurrency: int        # min provisioned concurrency at this tier
-    max_concurrency: int        # max provisioned concurrency at this tier
-    dbu_per_hour_at_max: float  # DBUs/hr at full utilization
-    max_model_gb: float         # max model size this tier handles (GPU only; 0 for CPU)
-    list_dbu_price: float       # Model Serving DBU price (per DBU, USD list)
-    barclays_discount: float
-
-
-# GPU training tiers — T-shirt sized.
-# Rates seeded from internal Databricks Model Serving / GPU Jobs Compute references;
-# adjust in `pricing_seed.py` to match the customer's contracted rates.
-GPU_TRAINING_TIERS: list[GpuTrainingTierSeed] = [
-    GpuTrainingTierSeed(
-        "small",  "Small (A10G — g5.2xlarge)",  "A10G",  "g5.2xlarge",
-        gpus_per_instance=1, aws_hourly_per_gpu=1.21,
-        dbu_per_hour_per_gpu=6.0,  list_dbu_price=0.65, barclays_discount=0.21,
-    ),
-    GpuTrainingTierSeed(
-        "medium", "Medium (A100 — p4d.24xlarge)", "A100", "p4d.24xlarge",
-        gpus_per_instance=8, aws_hourly_per_gpu=4.10,
-        dbu_per_hour_per_gpu=12.0, list_dbu_price=0.65, barclays_discount=0.21,
-    ),
-    GpuTrainingTierSeed(
-        "large",  "Large (H100 — p5.48xlarge)",  "H100", "p5.48xlarge",
-        gpus_per_instance=8, aws_hourly_per_gpu=12.25,
-        dbu_per_hour_per_gpu=20.0, list_dbu_price=0.65, barclays_discount=0.21,
-    ),
-]
-
-
-# CPU Model Serving tiers (concurrency × DBU/hr). Pricing per the internal calc:
-# list rate ~ $0.07/DBU. Concurrency bands taken from the Model Serving sizing
-# matrix.  Increase tiers for larger workloads.
-CPU_SERVING_TIERS: list[ServingTierSeed] = [
-    ServingTierSeed("cpu", "small",  "Small",    min_concurrency=4,   max_concurrency=16,   dbu_per_hour_at_max=4.0,   max_model_gb=0.0, list_dbu_price=0.07, barclays_discount=0.21),
-    ServingTierSeed("cpu", "medium", "Medium",   min_concurrency=16,  max_concurrency=64,   dbu_per_hour_at_max=16.0,  max_model_gb=0.0, list_dbu_price=0.07, barclays_discount=0.21),
-    ServingTierSeed("cpu", "large",  "Large",    min_concurrency=64,  max_concurrency=256,  dbu_per_hour_at_max=64.0,  max_model_gb=0.0, list_dbu_price=0.07, barclays_discount=0.21),
-    ServingTierSeed("cpu", "xl",     "X-Large",  min_concurrency=256, max_concurrency=512,  dbu_per_hour_at_max=128.0, max_model_gb=0.0, list_dbu_price=0.07, barclays_discount=0.21),
-    ServingTierSeed("cpu", "2xl",    "2X-Large", min_concurrency=512, max_concurrency=1024, dbu_per_hour_at_max=256.0, max_model_gb=0.0, list_dbu_price=0.07, barclays_discount=0.21),
-]
-
-
-# GPU Model Serving tiers — concurrency depends on GPU class. Model size in GB
-# dictates which GPU you need (T4-class ≤10 GB, A10G ≤24 GB, A100 ≤80 GB, etc.).
-# DBUs are noticeably higher than CPU because of the GPU serving multiplier
-# (~18× in the internal calc); we bake that into `dbu_per_hour_at_max`.
-GPU_SERVING_TIERS: list[ServingTierSeed] = [
-    ServingTierSeed("gpu", "small",  "Small (≤10 GB, T4)",   min_concurrency=4,  max_concurrency=16, dbu_per_hour_at_max=72.0,  max_model_gb=10.0,  list_dbu_price=0.078, barclays_discount=0.21),
-    ServingTierSeed("gpu", "medium", "Medium (≤24 GB, A10G)",min_concurrency=8,  max_concurrency=32, dbu_per_hour_at_max=144.0, max_model_gb=24.0,  list_dbu_price=0.078, barclays_discount=0.21),
-    ServingTierSeed("gpu", "large",  "Large (≤50 GB, A100)", min_concurrency=16, max_concurrency=64, dbu_per_hour_at_max=290.0, max_model_gb=50.0,  list_dbu_price=0.078, barclays_discount=0.21),
-    ServingTierSeed("gpu", "xl",     "X-Large (≤80 GB, A100x2)", min_concurrency=32, max_concurrency=128, dbu_per_hour_at_max=580.0, max_model_gb=80.0,  list_dbu_price=0.078, barclays_discount=0.21),
-]

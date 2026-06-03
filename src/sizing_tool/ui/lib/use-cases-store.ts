@@ -206,138 +206,16 @@ export const BI_DAILY_DEFAULT_INPUTS: BiDailyInputs = {
   annual_data_growth_pct: 0,
 };
 
-// --- AI / ML ---
-
-export type MlModelType =
-  | "classical"
-  | "deep_learning"
-  | "llm_finetune"
-  | "embeddings";
-export type RetrainCadence =
-  | "continuous"
-  | "daily"
-  | "weekly"
-  | "monthly"
-  | "quarterly"
-  | "once";
-export type GpuTrainingTier = "small" | "medium" | "large";
-export type ServingCompute = "cpu" | "gpu";
-export type ServingTier = "small" | "medium" | "large" | "xl" | "2xl";
-
-export type AimlTrainingInputs = {
-  model_type: MlModelType;
-  num_models: number;
-  retrain_cadence: RetrainCadence;
-  training_data_gb_per_model: number;
-  gpu_tier: GpuTrainingTier | null; // null = auto-pick
-  hours_per_run: number | null;     // null = auto-estimate
-  training_period_months: number;
-};
-
-export type AimlTrainingResult = {
-  model_type: MlModelType;
-  num_models: number;
-  retrain_cadence: RetrainCadence;
-  runs_per_month: number;
-  training_data_gb_per_model: number;
-  gpu_tier: GpuTrainingTier;
-  gpu_tier_label: string;
-  gpu_model: string;
-  instance_family: string;
-  gpus_per_run: number;
-  hours_per_run: number;
-  hours_per_run_source: "user" | "auto";
-  dbu_per_hour_per_gpu: number;
-  list_dbu_price: number;
-  barclays_discount: number;
-  cost_per_hour_per_gpu: number;
-  aws_hourly_per_gpu: number;
-  dbu_monthly: number;
-  aws_monthly: number;
-  monthly_cost: number;
-  months: number;
-  total_cost: number;
-};
-
-export const AIML_TRAINING_DEFAULT_INPUTS: AimlTrainingInputs = {
-  model_type: "deep_learning",
-  num_models: 1,
-  retrain_cadence: "monthly",
-  training_data_gb_per_model: 50,
-  gpu_tier: null,
-  hours_per_run: null,
-  training_period_months: 6,
-};
-
-export type ServingMode = "realtime" | "batch";
-
-export type AimlServingInputs = {
-  mode: ServingMode;
-  compute: ServingCompute;
-  // Real-time only
-  queries_per_second: number;
-  model_execution_latency_sec: number;
-  uptime_hours_per_day: number;
-  scale_to_zero: boolean;
-  // Batch only
-  records_per_run: number;
-  latency_per_record_sec: number;
-  runs_per_month: number;
-  // Both
-  days_per_month: number;
-  months: number;
-  model_size_gb: number | null;
-};
-
-export type AimlServingResult = {
-  mode: ServingMode;
-  compute: ServingCompute;
-  tier: ServingTier;
-  tier_label: string;
-  avg_concurrency: number;
-  min_concurrency: number;
-  max_concurrency: number;
-  utilization: number;
-  batch_runtime_hours_per_run: number;
-  batch_runtime_hours_per_month: number;
-  batch_runs_per_month: number;
-  dbu_per_hour: number;
-  list_dbu_price: number;
-  barclays_discount: number;
-  cost_per_hour: number;
-  billable_hours_per_day: number;
-  dbu_monthly: number;
-  monthly_cost: number;
-  months: number;
-  total_cost: number;
-};
-
-export const AIML_SERVING_DEFAULT_INPUTS: AimlServingInputs = {
-  mode: "realtime",
-  compute: "cpu",
-  queries_per_second: 10,
-  model_execution_latency_sec: 0.1,
-  uptime_hours_per_day: 24,
-  scale_to_zero: false,
-  records_per_run: 1_000_000,
-  latency_per_record_sec: 0.01,
-  runs_per_month: 30,
-  days_per_month: 30,
-  months: 24,
-  model_size_gb: null,
-};
-
 // --- Use case shape ---
 
-export type WorkloadKind = "etl" | "sql" | "bi" | "aiml";
+export type WorkloadKind = "etl" | "sql" | "bi";
 
-export const WORKLOAD_KINDS: WorkloadKind[] = ["etl", "sql", "bi", "aiml"];
+export const WORKLOAD_KINDS: WorkloadKind[] = ["etl", "sql", "bi"];
 
 export const WORKLOAD_LABELS: Record<WorkloadKind, string> = {
   etl: "ETL",
   sql: "SQL Analytics",
   bi: "BI",
-  aiml: "AI / ML",
 };
 
 export type WorkloadState = {
@@ -364,13 +242,6 @@ export type WorkloadState = {
   biDailyEnabled?: boolean;
   biDailyInputs?: BiDailyInputs;
   biDailyResult?: BiDailyResult;
-  // AI/ML: training (dev-like) + serving (prod-like)
-  aimlTrainingEnabled?: boolean;
-  aimlTrainingInputs?: AimlTrainingInputs;
-  aimlTrainingResult?: AimlTrainingResult;
-  aimlServingEnabled?: boolean;
-  aimlServingInputs?: AimlServingInputs;
-  aimlServingResult?: AimlServingResult;
 };
 
 export type UseCase = {
@@ -401,13 +272,6 @@ const emptyWorkloads = (): Record<WorkloadKind, WorkloadState> => ({
     biLiveInputs: { ...SQL_DEFAULT_INPUTS },
     biDailyEnabled: false,
     biDailyInputs: { ...BI_DAILY_DEFAULT_INPUTS },
-  },
-  aiml: {
-    enabled: false,
-    aimlTrainingEnabled: false,
-    aimlTrainingInputs: { ...AIML_TRAINING_DEFAULT_INPUTS },
-    aimlServingEnabled: false,
-    aimlServingInputs: { ...AIML_SERVING_DEFAULT_INPUTS },
   },
 });
 
@@ -445,12 +309,6 @@ type Actions = {
   toggleBiDaily: (id: string, enabled: boolean) => void;
   setBiDailyInputs: (id: string, inputs: BiDailyInputs) => void;
   setBiDailyResult: (id: string, result: BiDailyResult | undefined) => void;
-  toggleAimlTraining: (id: string, enabled: boolean) => void;
-  setAimlTrainingInputs: (id: string, inputs: AimlTrainingInputs) => void;
-  setAimlTrainingResult: (id: string, result: AimlTrainingResult | undefined) => void;
-  toggleAimlServing: (id: string, enabled: boolean) => void;
-  setAimlServingInputs: (id: string, inputs: AimlServingInputs) => void;
-  setAimlServingResult: (id: string, result: AimlServingResult | undefined) => void;
   setRegion: (code: string) => void;
   clearAll: () => void;
 };
@@ -547,13 +405,6 @@ export const useUseCasesStore = create<State & Actions>()(
                 months: 12,
                 annual_data_growth_pct: 0,
               },
-            },
-            aiml: {
-              enabled: false,
-              aimlTrainingEnabled: false,
-              aimlTrainingInputs: { ...AIML_TRAINING_DEFAULT_INPUTS },
-              aimlServingEnabled: false,
-              aimlServingInputs: { ...AIML_SERVING_DEFAULT_INPUTS },
             },
           },
         };
@@ -895,106 +746,6 @@ export const useUseCasesStore = create<State & Actions>()(
                   workloads: {
                     ...u.workloads,
                     bi: { ...u.workloads.bi, biDailyResult: result },
-                  },
-                },
-          ),
-        })),
-
-      toggleAimlTraining: (id, enabled) =>
-        set((s) => ({
-          useCases: s.useCases.map((u) =>
-            u.id !== id
-              ? u
-              : {
-                  ...u,
-                  workloads: {
-                    ...u.workloads,
-                    aiml: {
-                      ...u.workloads.aiml,
-                      aimlTrainingEnabled: enabled,
-                      aimlTrainingInputs:
-                        u.workloads.aiml.aimlTrainingInputs ?? { ...AIML_TRAINING_DEFAULT_INPUTS },
-                    },
-                  },
-                },
-          ),
-        })),
-
-      setAimlTrainingInputs: (id, inputs) =>
-        set((s) => ({
-          useCases: s.useCases.map((u) =>
-            u.id !== id
-              ? u
-              : {
-                  ...u,
-                  workloads: {
-                    ...u.workloads,
-                    aiml: { ...u.workloads.aiml, aimlTrainingInputs: inputs },
-                  },
-                },
-          ),
-        })),
-
-      setAimlTrainingResult: (id, result) =>
-        set((s) => ({
-          useCases: s.useCases.map((u) =>
-            u.id !== id
-              ? u
-              : {
-                  ...u,
-                  workloads: {
-                    ...u.workloads,
-                    aiml: { ...u.workloads.aiml, aimlTrainingResult: result },
-                  },
-                },
-          ),
-        })),
-
-      toggleAimlServing: (id, enabled) =>
-        set((s) => ({
-          useCases: s.useCases.map((u) =>
-            u.id !== id
-              ? u
-              : {
-                  ...u,
-                  workloads: {
-                    ...u.workloads,
-                    aiml: {
-                      ...u.workloads.aiml,
-                      aimlServingEnabled: enabled,
-                      aimlServingInputs:
-                        u.workloads.aiml.aimlServingInputs ?? { ...AIML_SERVING_DEFAULT_INPUTS },
-                    },
-                  },
-                },
-          ),
-        })),
-
-      setAimlServingInputs: (id, inputs) =>
-        set((s) => ({
-          useCases: s.useCases.map((u) =>
-            u.id !== id
-              ? u
-              : {
-                  ...u,
-                  workloads: {
-                    ...u.workloads,
-                    aiml: { ...u.workloads.aiml, aimlServingInputs: inputs },
-                  },
-                },
-          ),
-        })),
-
-      setAimlServingResult: (id, result) =>
-        set((s) => ({
-          useCases: s.useCases.map((u) =>
-            u.id !== id
-              ? u
-              : {
-                  ...u,
-                  workloads: {
-                    ...u.workloads,
-                    aiml: { ...u.workloads.aiml, aimlServingResult: result },
                   },
                 },
           ),

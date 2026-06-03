@@ -35,9 +35,6 @@ from .core._base import LifespanDependency
 from .core._config import logger
 
 WarehouseSize = Literal["small", "medium", "large", "4x-large"]
-GpuTrainingTier = Literal["small", "medium", "large"]
-ServingCompute = Literal["cpu", "gpu"]
-ServingTierLit = Literal["small", "medium", "large", "xl", "2xl"]
 
 
 class PricingConfig(BaseSettings):
@@ -81,46 +78,10 @@ class ClusterShapeRow(BaseModel):
     workers: int
 
 
-class GpuTrainingTierRow(BaseModel):
-    tier: GpuTrainingTier
-    label: str
-    gpu_model: str
-    instance_family: str
-    gpus_per_instance: int
-    aws_hourly_per_gpu: float
-    dbu_per_hour_per_gpu: float
-    list_dbu_price: float
-    barclays_discount: float
-
-    @property
-    def cost_per_hour_per_gpu(self) -> float:
-        """Post-discount DBU $/hr/GPU (excludes EC2)."""
-        return self.dbu_per_hour_per_gpu * self.list_dbu_price * (1.0 - self.barclays_discount)
-
-
-class ServingTierRow(BaseModel):
-    compute: ServingCompute
-    tier: ServingTierLit
-    label: str
-    min_concurrency: int
-    max_concurrency: int
-    dbu_per_hour_at_max: float
-    max_model_gb: float
-    list_dbu_price: float
-    barclays_discount: float
-
-    @property
-    def cost_per_hour_at_max(self) -> float:
-        return self.dbu_per_hour_at_max * self.list_dbu_price * (1.0 - self.barclays_discount)
-
-
 class PricingRegistry(BaseModel):
     regions: dict[str, RegionRow]
     warehouse_prices: dict[WarehouseSize, WarehousePriceRow]
     cluster_shapes: dict[WarehouseSize, ClusterShapeRow]
-    gpu_training_tiers: dict[GpuTrainingTier, GpuTrainingTierRow]
-    cpu_serving_tiers: list[ServingTierRow]  # ordered ascending by concurrency
-    gpu_serving_tiers: list[ServingTierRow]  # ordered ascending by max_model_gb
 
     def hourly_price(self, region_code: str, instance: str = "i3.2xlarge") -> float:
         key_map = {
@@ -273,72 +234,6 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
         WHEN NOT MATCHED THEN INSERT *
     """)
 
-    # --- gpu_training_tiers ---
-    _exec(ws, cfg.warehouse_id, f"""
-        CREATE TABLE IF NOT EXISTS {_fqn(cfg, 'gpu_training_tiers')} (
-            tier                  STRING NOT NULL,
-            label                 STRING NOT NULL,
-            gpu_model             STRING NOT NULL,
-            instance_family       STRING NOT NULL,
-            gpus_per_instance     INT    NOT NULL,
-            aws_hourly_per_gpu    DOUBLE NOT NULL,
-            dbu_per_hour_per_gpu  DOUBLE NOT NULL,
-            list_dbu_price        DOUBLE NOT NULL,
-            barclays_discount     DOUBLE NOT NULL
-        ) USING DELTA
-    """)
-    train_values = ",\n            ".join(
-        f"({_qstr(t.tier)}, {_qstr(t.label)}, {_qstr(t.gpu_model)}, "
-        f"{_qstr(t.instance_family)}, {t.gpus_per_instance}, {t.aws_hourly_per_gpu}, "
-        f"{t.dbu_per_hour_per_gpu}, {t.list_dbu_price}, {t.barclays_discount})"
-        for t in pricing_seed.GPU_TRAINING_TIERS
-    )
-    _exec(ws, cfg.warehouse_id, f"""
-        MERGE INTO {_fqn(cfg, 'gpu_training_tiers')} AS t
-        USING (
-            SELECT * FROM VALUES
-            {train_values}
-            AS v(tier, label, gpu_model, instance_family, gpus_per_instance,
-                 aws_hourly_per_gpu, dbu_per_hour_per_gpu, list_dbu_price, barclays_discount)
-        ) AS s
-        ON t.tier = s.tier
-        WHEN MATCHED THEN UPDATE SET *
-        WHEN NOT MATCHED THEN INSERT *
-    """)
-
-    # --- serving_tiers (CPU + GPU in one table, keyed by (compute, tier)) ---
-    _exec(ws, cfg.warehouse_id, f"""
-        CREATE TABLE IF NOT EXISTS {_fqn(cfg, 'serving_tiers')} (
-            compute               STRING NOT NULL,
-            tier                  STRING NOT NULL,
-            label                 STRING NOT NULL,
-            min_concurrency       INT    NOT NULL,
-            max_concurrency       INT    NOT NULL,
-            dbu_per_hour_at_max   DOUBLE NOT NULL,
-            max_model_gb          DOUBLE NOT NULL,
-            list_dbu_price        DOUBLE NOT NULL,
-            barclays_discount     DOUBLE NOT NULL
-        ) USING DELTA
-    """)
-    serving_seeds = list(pricing_seed.CPU_SERVING_TIERS) + list(pricing_seed.GPU_SERVING_TIERS)
-    serving_values = ",\n            ".join(
-        f"({_qstr(t.compute)}, {_qstr(t.tier)}, {_qstr(t.label)}, "
-        f"{t.min_concurrency}, {t.max_concurrency}, {t.dbu_per_hour_at_max}, "
-        f"{t.max_model_gb}, {t.list_dbu_price}, {t.barclays_discount})"
-        for t in serving_seeds
-    )
-    _exec(ws, cfg.warehouse_id, f"""
-        MERGE INTO {_fqn(cfg, 'serving_tiers')} AS t
-        USING (
-            SELECT * FROM VALUES
-            {serving_values}
-            AS v(compute, tier, label, min_concurrency, max_concurrency,
-                 dbu_per_hour_at_max, max_model_gb, list_dbu_price, barclays_discount)
-        ) AS s
-        ON t.compute = s.compute AND t.tier = s.tier
-        WHEN MATCHED THEN UPDATE SET *
-        WHEN NOT MATCHED THEN INSERT *
-    """)
 
 
 def _load_registry(ws: WorkspaceClient, cfg: PricingConfig) -> PricingRegistry:
@@ -395,61 +290,10 @@ def _load_registry(ws: WorkspaceClient, cfg: PricingConfig) -> PricingRegistry:
         for r in shape_rows
     }
 
-    train_rows = _exec(
-        ws,
-        cfg.warehouse_id,
-        f"SELECT tier, label, gpu_model, instance_family, gpus_per_instance, "
-        f"aws_hourly_per_gpu, dbu_per_hour_per_gpu, list_dbu_price, barclays_discount "
-        f"FROM {_fqn(cfg, 'gpu_training_tiers')}",
-    )
-    gpu_training_tiers: dict[GpuTrainingTier, GpuTrainingTierRow] = {
-        cast(GpuTrainingTier, r[0]): GpuTrainingTierRow(
-            tier=cast(GpuTrainingTier, r[0]),
-            label=r[1],
-            gpu_model=r[2],
-            instance_family=r[3],
-            gpus_per_instance=int(r[4]),
-            aws_hourly_per_gpu=float(r[5]),
-            dbu_per_hour_per_gpu=float(r[6]),
-            list_dbu_price=float(r[7]),
-            barclays_discount=float(r[8]),
-        )
-        for r in train_rows
-    }
-
-    serving_rows = _exec(
-        ws,
-        cfg.warehouse_id,
-        f"SELECT compute, tier, label, min_concurrency, max_concurrency, "
-        f"dbu_per_hour_at_max, max_model_gb, list_dbu_price, barclays_discount "
-        f"FROM {_fqn(cfg, 'serving_tiers')} ORDER BY compute, max_concurrency",
-    )
-    cpu_serving_tiers: list[ServingTierRow] = []
-    gpu_serving_tiers: list[ServingTierRow] = []
-    for r in serving_rows:
-        row = ServingTierRow(
-            compute=cast(ServingCompute, r[0]),
-            tier=cast(ServingTierLit, r[1]),
-            label=r[2],
-            min_concurrency=int(r[3]),
-            max_concurrency=int(r[4]),
-            dbu_per_hour_at_max=float(r[5]),
-            max_model_gb=float(r[6]),
-            list_dbu_price=float(r[7]),
-            barclays_discount=float(r[8]),
-        )
-        if row.compute == "cpu":
-            cpu_serving_tiers.append(row)
-        else:
-            gpu_serving_tiers.append(row)
-
     return PricingRegistry(
         regions=regions,
         warehouse_prices=warehouse_prices,
         cluster_shapes=cluster_shapes,
-        gpu_training_tiers=gpu_training_tiers,
-        cpu_serving_tiers=cpu_serving_tiers,
-        gpu_serving_tiers=gpu_serving_tiers,
     )
 
 

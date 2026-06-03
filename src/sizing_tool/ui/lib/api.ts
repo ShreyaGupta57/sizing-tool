@@ -104,11 +104,6 @@ export interface ExportRequest {
     use_cases: ExportUseCase[];
 }
 export interface ExportUseCase {
-    aiml_enabled?: boolean;
-    aiml_serving_enabled?: boolean;
-    aiml_serving_inputs?: ModelServingIn | null;
-    aiml_training_enabled?: boolean;
-    aiml_training_inputs?: ModelTrainingIn | null;
     bi_daily_enabled?: boolean;
     bi_daily_inputs?: BiDailyInputs | null;
     bi_dev_enabled?: boolean;
@@ -129,77 +124,6 @@ export interface ExportUseCase {
 }
 export interface HTTPValidationError {
     detail?: ValidationError[];
-}
-export interface ModelServingIn {
-    compute?: "cpu" | "gpu";
-    days_per_month?: number;
-    latency_per_record_sec?: number;
-    mode?: "realtime" | "batch";
-    model_execution_latency_sec?: number;
-    model_size_gb?: number | null;
-    months?: number;
-    queries_per_second?: number;
-    records_per_run?: number;
-    region?: string;
-    runs_per_month?: number;
-    scale_to_zero?: boolean;
-    uptime_hours_per_day?: number;
-}
-export interface ModelServingOut {
-    avg_concurrency: number;
-    barclays_discount: number;
-    batch_runs_per_month: number;
-    batch_runtime_hours_per_month: number;
-    batch_runtime_hours_per_run: number;
-    billable_hours_per_day: number;
-    compute: "cpu" | "gpu";
-    cost_per_hour: number;
-    dbu_monthly: number;
-    dbu_per_hour: number;
-    list_dbu_price: number;
-    max_concurrency: number;
-    min_concurrency: number;
-    mode: "realtime" | "batch";
-    monthly_cost: number;
-    months: number;
-    tier: "small" | "medium" | "large" | "xl" | "2xl";
-    tier_label: string;
-    total_cost: number;
-    utilization: number;
-}
-export interface ModelTrainingIn {
-    gpu_tier?: "small" | "medium" | "large" | null;
-    hours_per_run?: number | null;
-    model_type?: "classical" | "deep_learning" | "llm_finetune" | "embeddings";
-    num_models?: number;
-    region?: string;
-    retrain_cadence?: "continuous" | "daily" | "weekly" | "monthly" | "quarterly" | "once";
-    training_data_gb_per_model?: number;
-    training_period_months?: number;
-}
-export interface ModelTrainingOut {
-    aws_hourly_per_gpu: number;
-    aws_monthly: number;
-    barclays_discount: number;
-    cost_per_hour_per_gpu: number;
-    dbu_monthly: number;
-    dbu_per_hour_per_gpu: number;
-    gpu_model: string;
-    gpu_tier: "small" | "medium" | "large";
-    gpu_tier_label: string;
-    gpus_per_run: number;
-    hours_per_run: number;
-    hours_per_run_source: "user" | "auto";
-    instance_family: string;
-    list_dbu_price: number;
-    model_type: "classical" | "deep_learning" | "llm_finetune" | "embeddings";
-    monthly_cost: number;
-    months: number;
-    num_models: number;
-    retrain_cadence: "continuous" | "daily" | "weekly" | "monthly" | "quarterly" | "once";
-    runs_per_month: number;
-    total_cost: number;
-    training_data_gb_per_model: number;
 }
 export interface Name {
     family_name?: string | null;
@@ -318,78 +242,6 @@ export interface ValidationError {
 export interface VersionOut {
     brand_name?: string;
     version: string;
-}
-export const estimateModelServing = async (data: ModelServingIn, options?: RequestInit): Promise<{
-    data: ModelServingOut;
-}> =>{
-    const res = await fetch("/api/aiml/serve-size", {
-        ...options,
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...options?.headers
-        },
-        body: JSON.stringify(data)
-    });
-    if (!res.ok) {
-        const body = await res.text();
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(body);
-        } catch  {
-            parsed = body;
-        }
-        throw new ApiError(res.status, res.statusText, parsed);
-    }
-    return {
-        data: await res.json()
-    };
-};
-export function useEstimateModelServing(options?: {
-    mutation?: UseMutationOptions<{
-        data: ModelServingOut;
-    }, ApiError, ModelServingIn>;
-}) {
-    return useMutation({
-        mutationFn: (data)=>estimateModelServing(data),
-        ...options?.mutation
-    });
-}
-export const estimateModelTraining = async (data: ModelTrainingIn, options?: RequestInit): Promise<{
-    data: ModelTrainingOut;
-}> =>{
-    const res = await fetch("/api/aiml/train-size", {
-        ...options,
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...options?.headers
-        },
-        body: JSON.stringify(data)
-    });
-    if (!res.ok) {
-        const body = await res.text();
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(body);
-        } catch  {
-            parsed = body;
-        }
-        throw new ApiError(res.status, res.statusText, parsed);
-    }
-    return {
-        data: await res.json()
-    };
-};
-export function useEstimateModelTraining(options?: {
-    mutation?: UseMutationOptions<{
-        data: ModelTrainingOut;
-    }, ApiError, ModelTrainingIn>;
-}) {
-    return useMutation({
-        mutationFn: (data)=>estimateModelTraining(data),
-        ...options?.mutation
-    });
 }
 export const estimateBiDaily = async (data: BiDailyInputs, options?: RequestInit): Promise<{
     data: BiDailyOut;
