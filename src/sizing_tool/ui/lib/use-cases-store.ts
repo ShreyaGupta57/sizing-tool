@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { v4 as uuid } from "uuid";
-import { DEFAULT_REGION, awsMonthlyCost, hourlyPrice } from "@/lib/regions";
+import { DEFAULT_REGION } from "@/lib/regions";
 
 // --- ETL types (mirror of backend EtlSizingIn / EtlSizingOut) ---
 
@@ -30,6 +30,9 @@ export type EtlResult = {
   cluster_dbu_per_hour: number;
   dbus_per_run: number;
   dbus_per_month: number;
+  dbu_monthly: number;
+  aws_hourly_per_node: number;
+  aws_monthly: number;
   monthly_cost: number;
   annual_data_growth_pct: number;
   monthly_growth_factor: number;
@@ -65,8 +68,12 @@ export type EtlDevResult = {
   total_dbu_per_hour: number;
   dbus_per_month: number;
   monthly_dbu_cost: number;
+  aws_hourly_per_node: number;
+  aws_monthly: number;
+  monthly_cost: number;
   months: number;
   total_dbu_cost: number;
+  total_cost: number;
 };
 
 export const ETL_DEV_DEFAULT_INPUTS: EtlDevInputs = {
@@ -796,18 +803,10 @@ export function useCaseCost(
   ) {
     const r = uc.workloads.etl.etlResult;
     const i = uc.workloads.etl.etlInputs;
-    const etlDbu = r.monthly_cost;
-    const etlAws = awsMonthlyCost({
-      regionCode: region,
-      workers: r.chosen_workers,
-      runtimeHours: r.runtime_minutes / 60,
-      jobsPerDay: i.jobs_per_day,
-      daysPerMonth: i.production_days_per_month,
-    });
-    etlMonthly = etlDbu + etlAws;
+    etlMonthly = r.monthly_cost;
     etlMonths = i.months ?? 24;
-    prod.dbu += etlDbu;
-    prod.aws += etlAws;
+    prod.dbu += r.dbu_monthly;
+    prod.aws += r.aws_monthly;
   }
 
   // SQL Analytics production: DBU side has Barclays discount baked in;
@@ -871,16 +870,10 @@ export function useCaseCost(
   ) {
     const r = uc.workloads.etl.etlDevResult;
     const i = uc.workloads.etl.etlDevInputs;
-    const etlDevAws =
-      hourlyPrice(region) *
-      (1 + r.workers_per_cluster) *
-      r.num_clusters *
-      i.hours_per_day *
-      i.days_per_month;
-    etlDevMonthly = r.monthly_dbu_cost + etlDevAws;
+    etlDevMonthly = r.monthly_cost;
     etlDevMonths = i.months ?? 6;
     dev.dbu += r.monthly_dbu_cost;
-    dev.aws += etlDevAws;
+    dev.aws += r.aws_monthly;
   }
 
   // SQL Development

@@ -23,7 +23,7 @@ import {
   useCaseCost,
   useUseCasesStore,
 } from "@/lib/use-cases-store";
-import { awsMonthlyCost, hourlyPrice, regionLabel } from "@/lib/regions";
+import { regionLabel } from "@/lib/regions";
 import { HeadsUp } from "@/components/heads-up";
 
 export const Route = createFileRoute("/_sidebar/summary")({
@@ -148,15 +148,9 @@ function Summary() {
       const r = uc.workloads.etl.etlResult;
       const i = uc.workloads.etl.etlInputs;
       const months = i.months ?? 24;
-      dbu += r.monthly_cost * months;
-      aws +=
-        awsMonthlyCost({
-          regionCode: ucRegion,
-          workers: r.chosen_workers,
-          runtimeHours: r.runtime_minutes / 60,
-          jobsPerDay: i.jobs_per_day,
-          daysPerMonth: i.production_days_per_month,
-        }) * months;
+      // monthly_cost compounds with growth; r.total_cost already covers it
+      dbu += r.dbu_monthly * months;
+      aws += r.aws_monthly * months;
     }
     // ETL dev
     if (
@@ -168,13 +162,7 @@ function Summary() {
       const r = uc.workloads.etl.etlDevResult;
       const i = uc.workloads.etl.etlDevInputs;
       dbu += r.monthly_dbu_cost * i.months;
-      aws +=
-        hourlyPrice(ucRegion) *
-        (1 + r.workers_per_cluster) *
-        r.num_clusters *
-        i.hours_per_day *
-        i.days_per_month *
-        i.months;
+      aws += r.aws_monthly * i.months;
     }
     // SQL prod
     if (uc.workloads.sql.enabled && uc.workloads.sql.sqlResult) {
@@ -254,18 +242,10 @@ function Summary() {
       const r = uc.workloads.etl.etlResult;
       const i = uc.workloads.etl.etlInputs;
       const months = i.months ?? 24;
-      const dbuMonthly = r.monthly_cost;
-      const awsMonthly = awsMonthlyCost({
-        regionCode: ucRegion,
-        workers: r.chosen_workers,
-        runtimeHours: r.runtime_minutes / 60,
-        jobsPerDay: i.jobs_per_day,
-        daysPerMonth: i.production_days_per_month,
-      });
-      perDomain.etl.prod += (dbuMonthly + awsMonthly) * months;
-      perDomain.etl.monthly += dbuMonthly + awsMonthly;
-      perDomain.etl.dbu += dbuMonthly * months;
-      perDomain.etl.aws += awsMonthly * months;
+      perDomain.etl.prod += r.total_cost;
+      perDomain.etl.monthly += r.monthly_cost;
+      perDomain.etl.dbu += r.dbu_monthly * months;
+      perDomain.etl.aws += r.aws_monthly * months;
     }
     // ETL dev
     if (
@@ -276,17 +256,10 @@ function Summary() {
     ) {
       const r = uc.workloads.etl.etlDevResult;
       const i = uc.workloads.etl.etlDevInputs;
-      const awsMonthly =
-        hourlyPrice(ucRegion) *
-        (1 + r.workers_per_cluster) *
-        r.num_clusters *
-        i.hours_per_day *
-        i.days_per_month;
-      const monthly = r.monthly_dbu_cost + awsMonthly;
-      perDomain.etl.dev += monthly * i.months;
-      perDomain.etl.monthly += monthly;
+      perDomain.etl.dev += r.total_cost;
+      perDomain.etl.monthly += r.monthly_cost;
       perDomain.etl.dbu += r.monthly_dbu_cost * i.months;
-      perDomain.etl.aws += awsMonthly * i.months;
+      perDomain.etl.aws += r.aws_monthly * i.months;
     }
 
     // SQL prod

@@ -10,7 +10,6 @@ import {
   type EtlDevResult,
   useUseCasesStore,
 } from "@/lib/use-cases-store";
-import { hourlyPrice } from "@/lib/regions";
 
 const usd = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -58,20 +57,13 @@ export function EtlDevForm({
       months: parseInt(months, 10) || 6,
     };
     onInputsChange(next);
-    estimate.mutate(next);
+    estimate.mutate({ ...next, region });
   };
 
-  // Live AWS cost for the result preview
-  const awsMonthly = result
-    ? hourlyPrice(region) *
-      (1 + result.workers_per_cluster) *
-      result.num_clusters *
-      parseFloat(hours || "0") *
-      parseInt(days || "0", 10)
-    : 0;
-  const totalMonthly = result ? result.monthly_dbu_cost + awsMonthly : 0;
+  const awsMonthly = result?.aws_monthly ?? 0;
+  const totalMonthly = result?.monthly_cost ?? 0;
   const devMonths = result?.months ?? inputs.months ?? 6;
-  const totalOverPeriod = totalMonthly * devMonths;
+  const totalOverPeriod = result?.total_cost ?? 0;
 
   return (
     <div className="space-y-6">

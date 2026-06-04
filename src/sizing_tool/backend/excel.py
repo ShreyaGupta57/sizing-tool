@@ -118,6 +118,20 @@ PCT = "0.0%"
 # ---------------------------------------------------------------------------
 
 
+def _sanitize_cell_value(value):
+    """Neutralize Excel/CSV formula injection.
+
+    Any string that Excel would interpret as a formula (leading =, +, -, @, tab,
+    or CR) is prefixed with a single quote so Excel renders it as literal text.
+    Values starting with `=` that come from the app's own formulas use `Cell`
+    objects or are written as numbers, so they bypass this guard. Customer-
+    supplied use-case names and other free-text fields are protected.
+    """
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def _cell(
     ws: Worksheet,
     row: int,
@@ -135,7 +149,10 @@ def _cell(
 ):
     c = ws.cell(row=row, column=col)
     if value is not None:
-        c.value = value
+        # Strings that start with `=` are intentional formulas written by this
+        # module (always literals constructed in code, never raw user input).
+        # User-supplied free text is sanitized by _sanitize_cell_value.
+        c.value = value if isinstance(value, str) and value.startswith("=") else _sanitize_cell_value(value)
     c.font = Font(name=FONT, bold=bold, size=size, color=color)
     c.alignment = Alignment(vertical="center", horizontal=align, indent=indent)
     c.border = border

@@ -4,11 +4,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from ..._metadata import api_prefix, app_name, dist_dir
 from ._base import LifespanDependency
-from ._config import logger
+from ._config import AppConfig, logger
 
 # --- Lifespan ---
 
@@ -62,7 +64,42 @@ def create_app(
         async with _chain_dep_lifespans(all_deps, app):
             yield
 
-    app = FastAPI(title=app_name, lifespan=_composed_lifespan)
+    # Disable interactive docs in production unless explicitly enabled via
+    # SIZING_TOOL_EXPOSE_DOCS=true. Keeps the API surface unenumerable for
+    # deployed users.
+    cfg = AppConfig()  # ty: ignore[missing-argument]
+    docs_url = "/docs" if cfg.expose_docs else None
+    redoc_url = "/redoc" if cfg.expose_docs else None
+    openapi_url = "/openapi.json" if cfg.expose_docs else None
+
+    app = FastAPI(
+        title=app_name,
+        lifespan=_composed_lifespan,
+        docs_url=docs_url,
+        redoc_url=redoc_url,
+        openapi_url=openapi_url,
+    )
+
+    # Reject request bodies larger than 1 MiB. The largest legitimate request
+    # is a saved use-case payload (workloads JSON blob) — well under 100 KB.
+    # This caps the blast radius of buggy clients or hostile callers.
+    _MAX_BODY_BYTES = 1 * 1024 * 1024
+
+    class _BodySizeLimitMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: Request, call_next):
+            cl = request.headers.get("content-length")
+            if cl is not None:
+                try:
+                    if int(cl) > _MAX_BODY_BYTES:
+                        return JSONResponse(
+                            status_code=413,
+                            content={"detail": "Request body too large"},
+                        )
+                except ValueError:
+                    pass
+            return await call_next(request)
+
+    app.add_middleware(_BodySizeLimitMiddleware)
 
     api_router: APIRouter = create_router()
     for dep in all_deps:

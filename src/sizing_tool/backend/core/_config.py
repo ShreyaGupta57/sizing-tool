@@ -36,6 +36,11 @@ class AppConfig(BaseSettings):
             "var if you fork the repo for a different deployment."
         ),
     )
+    # When false (default), FastAPI's interactive `/docs`, `/redoc`, and
+    # `/openapi.json` endpoints are disabled so deployed users can't enumerate
+    # the API surface. Set SIZING_TOOL_EXPOSE_DOCS=true in local dev if you
+    # need them.
+    expose_docs: bool = Field(default=False)
 
     @property
     def static_assets_path(self) -> Path:
