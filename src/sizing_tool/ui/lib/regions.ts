@@ -14,7 +14,7 @@ export type RegionInfo = {
 export const AWS_REGIONS: RegionInfo[] = [
   { code: "af-south-1", label: "Africa (Cape Town)", i3_2xlarge_hourly_usd: 0.82, i3_4xlarge_hourly_usd: 1.64, i3_8xlarge_hourly_usd: 3.28, i3_16xlarge_hourly_usd: 6.56 },
   { code: "ap-east-1", label: "Asia Pacific (Hong Kong)", i3_2xlarge_hourly_usd: 0.824, i3_4xlarge_hourly_usd: 1.648, i3_8xlarge_hourly_usd: 3.296, i3_16xlarge_hourly_usd: 6.592 },
-  { code: "ap-east-2", label: "Asia Pacific (Hyderabad)", i3_2xlarge_hourly_usd: 0.708, i3_4xlarge_hourly_usd: 1.416, i3_8xlarge_hourly_usd: 2.832, i3_16xlarge_hourly_usd: 5.664 },
+  // ap-east-2 (Taipei) omitted — AWS does not offer the i3 family there.
   { code: "ap-northeast-1", label: "Asia Pacific (Tokyo)", i3_2xlarge_hourly_usd: 0.732, i3_4xlarge_hourly_usd: 1.464, i3_8xlarge_hourly_usd: 2.928, i3_16xlarge_hourly_usd: 5.856 },
   { code: "ap-northeast-2", label: "Asia Pacific (Seoul)", i3_2xlarge_hourly_usd: 0.732, i3_4xlarge_hourly_usd: 1.464, i3_8xlarge_hourly_usd: 2.928, i3_16xlarge_hourly_usd: 5.856 },
   { code: "ap-northeast-3", label: "Asia Pacific (Osaka)", i3_2xlarge_hourly_usd: 0.732, i3_4xlarge_hourly_usd: 1.464, i3_8xlarge_hourly_usd: 2.928, i3_16xlarge_hourly_usd: 5.856 },

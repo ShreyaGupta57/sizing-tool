@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { v4 as uuid } from "uuid";
-import { DEFAULT_REGION, awsMonthlyCost, hourlyPrice } from "@/lib/regions";
+import { DEFAULT_REGION } from "@/lib/regions";
 
 // --- ETL types (mirror of backend EtlSizingIn / EtlSizingOut) ---
 
@@ -30,6 +30,9 @@ export type EtlResult = {
   cluster_dbu_per_hour: number;
   dbus_per_run: number;
   dbus_per_month: number;
+  dbu_monthly: number;
+  aws_hourly_per_node: number;
+  aws_monthly: number;
   monthly_cost: number;
   annual_data_growth_pct: number;
   monthly_growth_factor: number;
@@ -65,8 +68,12 @@ export type EtlDevResult = {
   total_dbu_per_hour: number;
   dbus_per_month: number;
   monthly_dbu_cost: number;
+  aws_hourly_per_node: number;
+  aws_monthly: number;
+  monthly_cost: number;
   months: number;
   total_dbu_cost: number;
+  total_cost: number;
 };
 
 export const ETL_DEV_DEFAULT_INPUTS: EtlDevInputs = {
@@ -421,6 +428,10 @@ type State = {
   useCases: UseCase[];
   region: string;
   hasSeededExample: boolean;
+  /** True once `useLakebaseSync` has pulled the user's saved state from
+   *  Lakebase. Components that auto-seed should wait for this so they don't
+   *  race the hydration. */
+  hydrated: boolean;
 };
 
 type Actions = {
@@ -464,6 +475,7 @@ export const useUseCasesStore = create<State & Actions>()(
       useCases: [],
       region: DEFAULT_REGION,
       hasSeededExample: false,
+      hydrated: false,
 
       setRegion: (code) => set({ region: code }),
 
@@ -1049,18 +1061,12 @@ export function useCaseCost(
   ) {
     const r = uc.workloads.etl.etlResult;
     const i = uc.workloads.etl.etlInputs;
-    const etlDbu = r.monthly_cost;
-    const etlAws = awsMonthlyCost({
-      regionCode: region,
-      workers: r.chosen_workers,
-      runtimeHours: r.runtime_minutes / 60,
-      jobsPerDay: i.jobs_per_day,
-      daysPerMonth: i.production_days_per_month,
-    });
-    etlMonthly = etlDbu + etlAws;
+    etlMonthly = r.monthly_cost ?? 0;
     etlMonths = i.months ?? 24;
-    prod.dbu += etlDbu;
-    prod.aws += etlAws;
+    // Older results pre-date the dbu_monthly/aws_monthly split. Fall back to
+    // 0 so the rollup doesn't poison with NaN; users can recalculate to refresh.
+    prod.dbu += r.dbu_monthly ?? 0;
+    prod.aws += r.aws_monthly ?? 0;
   }
 
   // SQL Analytics production: DBU side has Barclays discount baked in;
@@ -1069,10 +1075,10 @@ export function useCaseCost(
   let sqlMonths = 0;
   if (uc.workloads.sql.enabled && uc.workloads.sql.sqlResult) {
     const sqlR = uc.workloads.sql.sqlResult;
-    sqlMonthly = sqlR.monthly_cost;
-    sqlMonths = sqlR.months;
-    prod.dbu += sqlR.dbu_monthly;
-    prod.aws += sqlR.aws_monthly;
+    sqlMonthly = sqlR.monthly_cost ?? 0;
+    sqlMonths = sqlR.months ?? 0;
+    prod.dbu += sqlR.dbu_monthly ?? 0;
+    prod.aws += sqlR.aws_monthly ?? 0;
   }
 
   // BI Live (same shape as SQL prod)
@@ -1084,10 +1090,10 @@ export function useCaseCost(
     uc.workloads.bi.biLiveResult
   ) {
     const r = uc.workloads.bi.biLiveResult;
-    biLiveMonthly = r.monthly_cost;
-    biLiveMonths = r.months;
-    prod.dbu += r.dbu_monthly;
-    prod.aws += r.aws_monthly;
+    biLiveMonthly = r.monthly_cost ?? 0;
+    biLiveMonths = r.months ?? 0;
+    prod.dbu += r.dbu_monthly ?? 0;
+    prod.aws += r.aws_monthly ?? 0;
   }
 
   // BI Daily (refresh batch)
@@ -1099,10 +1105,10 @@ export function useCaseCost(
     uc.workloads.bi.biDailyResult
   ) {
     const r = uc.workloads.bi.biDailyResult;
-    biDailyMonthly = r.monthly_cost;
-    biDailyMonths = r.months;
-    prod.dbu += r.dbu_monthly;
-    prod.aws += r.aws_monthly;
+    biDailyMonthly = r.monthly_cost ?? 0;
+    biDailyMonths = r.months ?? 0;
+    prod.dbu += r.dbu_monthly ?? 0;
+    prod.aws += r.aws_monthly ?? 0;
   }
 
   prod.monthly = etlMonthly + sqlMonthly + biLiveMonthly + biDailyMonthly;
@@ -1124,16 +1130,12 @@ export function useCaseCost(
   ) {
     const r = uc.workloads.etl.etlDevResult;
     const i = uc.workloads.etl.etlDevInputs;
-    const etlDevAws =
-      hourlyPrice(region) *
-      (1 + r.workers_per_cluster) *
-      r.num_clusters *
-      i.hours_per_day *
-      i.days_per_month;
-    etlDevMonthly = r.monthly_dbu_cost + etlDevAws;
+    // Pre-schema-change results don't have monthly_cost/aws_monthly. Fall
+    // back to monthly_dbu_cost for the total and 0 for AWS so we don't NaN.
+    etlDevMonthly = r.monthly_cost ?? r.monthly_dbu_cost ?? 0;
     etlDevMonths = i.months ?? 6;
-    dev.dbu += r.monthly_dbu_cost;
-    dev.aws += etlDevAws;
+    dev.dbu += r.monthly_dbu_cost ?? 0;
+    dev.aws += r.aws_monthly ?? 0;
   }
 
   // SQL Development
@@ -1145,10 +1147,10 @@ export function useCaseCost(
     uc.workloads.sql.sqlDevResult
   ) {
     const r = uc.workloads.sql.sqlDevResult;
-    sqlDevMonthly = r.monthly_cost;
-    sqlDevMonths = r.months;
-    dev.dbu += r.dbu_monthly;
-    dev.aws += r.aws_monthly;
+    sqlDevMonthly = r.monthly_cost ?? 0;
+    sqlDevMonths = r.months ?? 0;
+    dev.dbu += r.dbu_monthly ?? 0;
+    dev.aws += r.aws_monthly ?? 0;
   }
 
   // BI Development (reuses SQL dev shape)
@@ -1160,10 +1162,10 @@ export function useCaseCost(
     uc.workloads.bi.biDevResult
   ) {
     const r = uc.workloads.bi.biDevResult;
-    biDevMonthly = r.monthly_cost;
-    biDevMonths = r.months;
-    dev.dbu += r.dbu_monthly;
-    dev.aws += r.aws_monthly;
+    biDevMonthly = r.monthly_cost ?? 0;
+    biDevMonths = r.months ?? 0;
+    dev.dbu += r.dbu_monthly ?? 0;
+    dev.aws += r.aws_monthly ?? 0;
   }
 
   dev.monthly = etlDevMonthly + sqlDevMonthly + biDevMonthly;

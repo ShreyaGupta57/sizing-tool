@@ -124,6 +124,7 @@ async function hydrate() {
     useCases,
     region: settingsResp.region ?? "eu-west-2",
     hasSeededExample: !!settingsResp.has_seeded_example,
+    hydrated: true,
   });
 
   lastSyncedSnapshot = snapshot(
@@ -147,6 +148,8 @@ export function useLakebaseSync() {
     hydrate()
       .catch((e) => {
         console.error("[lakebase-sync] hydration failed — running offline", e);
+        // Still mark hydrated so the auto-seed runs in offline mode.
+        useUseCasesStore.setState({ hydrated: true });
       })
       .finally(() => {
         unsubscribe = useUseCasesStore.subscribe(() => scheduleSync());

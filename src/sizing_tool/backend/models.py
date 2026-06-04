@@ -4,6 +4,8 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 from .. import __version__
+from .pricing import DEFAULT_REGION
+from .regions import hourly_price
 
 
 class VersionOut(BaseModel):
@@ -64,10 +66,14 @@ def dev_cluster_config(developers: int) -> tuple[int, int]:
 
 
 class EtlDevSizingIn(BaseModel):
-    developers: int = Field(ge=0, description="Number of developers on the ETL workload")
+    developers: int = Field(ge=0, le=10_000, description="Number of developers on the ETL workload")
     hours_per_day: float = Field(gt=0, le=24, description="Active dev hours per developer per day")
     days_per_month: int = Field(gt=0, le=31, description="Dev working days per month")
     months: int = Field(default=6, gt=0, le=120, description="Number of dev months to size")
+    region: str = Field(
+        default=DEFAULT_REGION,
+        description="AWS region code for i3.2xlarge list-price lookup.",
+    )
 
 
 class EtlDevSizingOut(BaseModel):
@@ -77,9 +83,14 @@ class EtlDevSizingOut(BaseModel):
     cluster_dbu_per_hour: float  # per cluster
     total_dbu_per_hour: float  # across all clusters
     dbus_per_month: float
-    monthly_dbu_cost: float  # All Purpose @ $0.50/DBU
+    # Pricing (dev uses All-Purpose @ $0.50/DBU and i3.2xlarge for driver + workers)
+    monthly_dbu_cost: float
+    aws_hourly_per_node: float
+    aws_monthly: float
+    monthly_cost: float       # DBU + AWS combined
     months: int
-    total_dbu_cost: float  # monthly_dbu_cost × months
+    total_dbu_cost: float     # monthly_dbu_cost × months (back-compat)
+    total_cost: float         # monthly_cost × months (DBU + AWS combined)
 
 
 def calculate_etl_dev_sizing(inp: EtlDevSizingIn) -> EtlDevSizingOut:
@@ -88,6 +99,16 @@ def calculate_etl_dev_sizing(inp: EtlDevSizingIn) -> EtlDevSizingOut:
     total_dbu_per_hour = cluster_dbu_per_hour * num_clusters
     dbus_per_month = total_dbu_per_hour * inp.hours_per_day * inp.days_per_month
     monthly_dbu_cost = dbus_per_month * ALL_PURPOSE_DBU_PRICE
+
+    # AWS: i3.2xlarge for driver + each worker, billed for every cluster every hour up
+    aws_hourly = hourly_price(inp.region, "i3.2xlarge")
+    nodes_per_cluster = 1 + workers_per_cluster
+    aws_monthly = (
+        aws_hourly * nodes_per_cluster * num_clusters
+        * inp.hours_per_day * inp.days_per_month
+    )
+    monthly_cost = monthly_dbu_cost + aws_monthly
+
     return EtlDevSizingOut(
         developers=inp.developers,
         num_clusters=num_clusters,
@@ -96,20 +117,24 @@ def calculate_etl_dev_sizing(inp: EtlDevSizingIn) -> EtlDevSizingOut:
         total_dbu_per_hour=total_dbu_per_hour,
         dbus_per_month=dbus_per_month,
         monthly_dbu_cost=monthly_dbu_cost,
+        aws_hourly_per_node=aws_hourly,
+        aws_monthly=aws_monthly,
+        monthly_cost=monthly_cost,
         months=inp.months,
         total_dbu_cost=monthly_dbu_cost * inp.months,
+        total_cost=monthly_cost * inp.months,
     )
 
 
 class EtlSizingIn(BaseModel):
     complexity: Complexity = Field(description="Workload complexity bucket")
-    input_gb: float = Field(gt=0, description="Data processed per run in GB at month 1")
-    jobs_per_day: int = Field(gt=0, description="Number of ETL jobs per day")
+    input_gb: float = Field(gt=0, le=10_000_000, description="Data processed per run in GB at month 1")
+    jobs_per_day: int = Field(gt=0, le=10_000, description="Number of ETL jobs per day")
     production_days_per_month: int = Field(
         gt=0, le=31, description="Production days per month"
     )
     runtime_sla_minutes: Optional[float] = Field(
-        default=None, gt=0, description="Optional target runtime SLA in minutes"
+        default=None, gt=0, le=10_080, description="Optional target runtime SLA in minutes (≤ 1 week)"
     )
     months: int = Field(default=24, gt=0, le=120, description="Number of prod months to size")
     annual_data_growth_pct: float = Field(
@@ -121,6 +146,10 @@ class EtlSizingIn(BaseModel):
             "E.g. 50 = data is 1.5x larger after 12 months. "
             "Used to compound monthly cost as data volume increases."
         ),
+    )
+    region: str = Field(
+        default=DEFAULT_REGION,
+        description="AWS region code for i3.2xlarge list-price lookup.",
     )
 
 
@@ -145,8 +174,11 @@ class EtlSizingOut(BaseModel):
     dbus_per_run: float
     dbus_per_month: float
 
-    # Cost (Jobs Compute Classic Enterprise)
-    monthly_cost: float           # month 1 cost; later months scale by growth factor
+    # Cost (Jobs Compute Classic Enterprise + i3.2xlarge driver/workers)
+    dbu_monthly: float            # month 1 DBU cost
+    aws_hourly_per_node: float
+    aws_monthly: float            # month 1 AWS EC2 cost (driver + workers)
+    monthly_cost: float           # month 1 total (DBU + AWS); later months compound
     annual_data_growth_pct: float
     monthly_growth_factor: float  # = (1 + annual_growth)^(1/12)
     final_month_cost: float       # month = `months` cost (i.e. last month projected)
@@ -202,9 +234,20 @@ def calculate_etl_sizing(inp: EtlSizingIn) -> EtlSizingOut:
     dbus_per_run = cluster_dbu_per_hour * runtime_hours
     dbus_per_month = dbus_per_run * inp.jobs_per_day * inp.production_days_per_month
 
-    monthly_cost = dbus_per_month * CLASSIC_DBU_PRICE
+    dbu_monthly = dbus_per_month * CLASSIC_DBU_PRICE
 
-    # Apply annual data growth: data (and therefore DBUs and cost) compound
+    # AWS: ETL uses i3.2xlarge for both driver and workers.
+    # AWS scales linearly with data (runtime grows with data), so we compound
+    # the combined DBU+AWS monthly cost by the growth factor.
+    aws_hourly = hourly_price(inp.region, "i3.2xlarge")
+    nodes_per_run = 1 + chosen_workers
+    aws_monthly = (
+        aws_hourly * nodes_per_run * runtime_hours
+        * inp.jobs_per_day * inp.production_days_per_month
+    )
+    monthly_cost = dbu_monthly + aws_monthly
+
+    # Apply annual data growth: data (and therefore DBUs, AWS, total) compound
     # month-over-month by the 12th root of the annual factor.
     m_factor = monthly_growth_factor(inp.annual_data_growth_pct)
     final_month_cost = monthly_cost * (m_factor ** (inp.months - 1))
@@ -224,6 +267,9 @@ def calculate_etl_sizing(inp: EtlSizingIn) -> EtlSizingOut:
         cluster_dbu_per_hour=cluster_dbu_per_hour,
         dbus_per_run=dbus_per_run,
         dbus_per_month=dbus_per_month,
+        dbu_monthly=dbu_monthly,
+        aws_hourly_per_node=aws_hourly,
+        aws_monthly=aws_monthly,
         monthly_cost=monthly_cost,
         annual_data_growth_pct=inp.annual_data_growth_pct,
         monthly_growth_factor=m_factor,

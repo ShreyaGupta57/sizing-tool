@@ -62,8 +62,8 @@ def concurrent_cluster_count(users: int) -> int:
 
 
 class SqlSizingIn(BaseModel):
-    users: int = Field(gt=0, description="Total number of users")
-    data_per_query_gb: float = Field(gt=0, description="Avg data scanned per query in GB at month 1")
+    users: int = Field(gt=0, le=1_000_000, description="Total number of users")
+    data_per_query_gb: float = Field(gt=0, le=1_000_000, description="Avg data scanned per query in GB at month 1")
     uptime_hours_per_day: float = Field(gt=0, le=24, description="Total hours per day the warehouse is up")
     days_per_month: int = Field(gt=0, le=31, description="Active days per month")
     months: int = Field(default=24, gt=0, le=120, description="How many months of production")
@@ -117,10 +117,9 @@ class SqlSizingOut(BaseModel):
 def _per_month_size_series(
     base_data_gb: float, factor: float, months: int
 ) -> list[WarehouseSize]:
-    """For each month n=1..min(months,12), grow data and pick a warehouse size."""
-    horizon = min(months, 12)
+    """For each month n=1..months, grow data and pick a warehouse size."""
     sizes: list[WarehouseSize] = []
-    for n in range(horizon):
+    for n in range(months):
         data_n = base_data_gb * (factor ** n)
         sizes.append(pick_warehouse_size(data_n))
     return sizes
@@ -164,14 +163,9 @@ def calculate_sql_sizing(inp: SqlSizingIn) -> SqlSizingOut:
         aws_n = per_cluster_aws_n * num_clusters * inp.uptime_hours_per_day * inp.days_per_month
         monthly_costs.append(dbu_n + aws_n)
 
-    # Total over the full configured period. If months > 12, extend the last
-    # month's cost for the remaining months (a reasonable approximation —
-    # once a customer has hit the largest tier they need, growth keeps the
-    # same warehouse).
-    if inp.months <= 12:
-        total = sum(monthly_costs)
-    else:
-        total = sum(monthly_costs) + monthly_costs[-1] * (inp.months - 12)
+    # Total over the full configured period: data + re-sizing applied every
+    # month, so cost reflects continued data growth across all `months`.
+    total = sum(monthly_costs)
 
     return SqlSizingOut(
         warehouse_size=size,
@@ -205,8 +199,8 @@ def calculate_sql_sizing(inp: SqlSizingIn) -> SqlSizingOut:
 
 
 class SqlDevSizingIn(BaseModel):
-    developers: int = Field(gt=0, description="Number of developers using the warehouse")
-    data_per_query_gb: float = Field(gt=0, description="Avg data scanned per query in GB")
+    developers: int = Field(gt=0, le=10_000, description="Number of developers using the warehouse")
+    data_per_query_gb: float = Field(gt=0, le=1_000_000, description="Avg data scanned per query in GB")
     hours_per_day: float = Field(gt=0, le=24, description="Hours per day the warehouse is up")
     days_per_month: int = Field(gt=0, le=31, description="Active days per month")
     months: int = Field(default=6, gt=0, le=120, description="Development phase length in months")
@@ -240,9 +234,9 @@ class SqlDevSizingOut(BaseModel):
 
 
 class BiDailyInputs(BaseModel):
-    daily_reports: int = Field(gt=0, description="Number of dashboards refreshed daily")
-    refresh_minutes_per_report: float = Field(gt=0, description="Avg refresh time per dashboard in minutes")
-    data_per_refresh_gb: float = Field(gt=0, description="Avg data scanned per refresh in GB at month 1")
+    daily_reports: int = Field(gt=0, le=100_000, description="Number of dashboards refreshed daily")
+    refresh_minutes_per_report: float = Field(gt=0, le=1440, description="Avg refresh time per dashboard in minutes (≤ 24h)")
+    data_per_refresh_gb: float = Field(gt=0, le=1_000_000, description="Avg data scanned per refresh in GB at month 1")
     days_per_month: int = Field(gt=0, le=31, description="Active days per month (typical 30)")
     months: int = Field(default=24, gt=0, le=120, description="How many months of production")
     annual_data_growth_pct: float = Field(

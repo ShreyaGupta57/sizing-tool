@@ -30,9 +30,9 @@ class UseCase(SQLModel, table=True):
     __table_args__ = {"schema": SCHEMA}
 
     id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True)
-    user_email: str = Field(index=True, description="Owner — populated from OBO")
-    name: str = Field(description="Human-readable use case name")
-    region: str = Field(default="eu-west-2", description="AWS region for this use case")
+    user_email: str = Field(index=True, max_length=320, description="Owner — populated from OBO")
+    name: str = Field(min_length=1, max_length=200, description="Human-readable use case name")
+    region: str = Field(default="eu-west-2", max_length=64, description="AWS region for this use case")
     workloads: dict[str, Any] = Field(
         default_factory=dict,
         sa_column=Column(JSON, nullable=False),
@@ -56,9 +56,9 @@ class UseCaseOut(BaseModel):
 class UseCaseIn(BaseModel):
     """API input schema — what the frontend sends to create / update."""
 
-    id: Optional[str] = None
-    name: str
-    region: Optional[str] = None
+    id: Optional[str] = Field(default=None, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+    region: Optional[str] = Field(default=None, max_length=64)
     workloads: dict[str, Any]
 
 

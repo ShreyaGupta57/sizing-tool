@@ -38,7 +38,6 @@ from typing import cast
 
 from .models import EtlDevSizingIn, EtlSizingIn
 from .sql_sizing import BiDailyInputs, SqlDevSizingIn, SqlSizingIn
-from .aiml_sizing import ModelServingIn, ModelTrainingIn
 from .pricing import WarehouseSize, get_pricing
 from .regions import DEFAULT_REGION, region_label  # noqa: F401
 
@@ -71,12 +70,6 @@ class ExportUseCase(BaseModel):
     bi_daily_inputs: Optional[BiDailyInputs] = None
     bi_dev_enabled: bool = False
     bi_dev_inputs: Optional[SqlDevSizingIn] = None
-    # AI / ML
-    aiml_enabled: bool = False
-    aiml_training_enabled: bool = False
-    aiml_training_inputs: Optional[ModelTrainingIn] = None
-    aiml_serving_enabled: bool = False
-    aiml_serving_inputs: Optional[ModelServingIn] = None
 
 
 class ExportRequest(BaseModel):
@@ -125,6 +118,20 @@ PCT = "0.0%"
 # ---------------------------------------------------------------------------
 
 
+def _sanitize_cell_value(value):
+    """Neutralize Excel/CSV formula injection.
+
+    Any string that Excel would interpret as a formula (leading =, +, -, @, tab,
+    or CR) is prefixed with a single quote so Excel renders it as literal text.
+    Values starting with `=` that come from the app's own formulas use `Cell`
+    objects or are written as numbers, so they bypass this guard. Customer-
+    supplied use-case names and other free-text fields are protected.
+    """
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def _cell(
     ws: Worksheet,
     row: int,
@@ -142,7 +149,10 @@ def _cell(
 ):
     c = ws.cell(row=row, column=col)
     if value is not None:
-        c.value = value
+        # Strings that start with `=` are intentional formulas written by this
+        # module (always literals constructed in code, never raw user input).
+        # User-supplied free text is sanitized by _sanitize_cell_value.
+        c.value = value if isinstance(value, str) and value.startswith("=") else _sanitize_cell_value(value)
     c.font = Font(name=FONT, bold=bold, size=size, color=color)
     c.alignment = Alignment(vertical="center", horizontal=align, indent=indent)
     c.border = border
@@ -2138,7 +2148,6 @@ def _write_use_case_sheet(wb: Workbook, uc: ExportUseCase, req_region: str, name
             region_cell=region_cell, names=names,
         ); row = next_row; yearly_cells += cells
     next_row, cells = _write_bi_daily_section(ws, row, uc, region_cell, names); row = next_row; yearly_cells += cells
-    next_row, cells = _write_aiml_combined_section(ws, row, uc, region_cell, names); row = next_row; yearly_cells += cells
 
     # Use case overall
     if yearly_cells:

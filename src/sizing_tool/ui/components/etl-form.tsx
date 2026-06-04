@@ -18,7 +18,6 @@ import {
   type EtlResult,
   useUseCasesStore,
 } from "@/lib/use-cases-store";
-import { awsMonthlyCost } from "@/lib/regions";
 
 const COMPLEXITY_DESCRIPTIONS: Record<Complexity, string> = {
   simple:
@@ -88,7 +87,7 @@ export function EtlForm({
       annual_data_growth_pct: parseFloat(growthPct) || 0,
     };
     onInputsChange(next);
-    estimate.mutate(next);
+    estimate.mutate({ ...next, region });
   };
 
   const setComplexity = (c: Complexity) =>
@@ -184,25 +183,19 @@ export function EtlForm({
       </form>
 
       {result && (() => {
-        const dbu = result.monthly_cost;
-        const aws = awsMonthlyCost({
-          regionCode: region,
-          workers: result.chosen_workers,
-          runtimeHours: result.runtime_minutes / 60,
-          jobsPerDay: inputs.jobs_per_day,
-          daysPerMonth: inputs.production_days_per_month,
-        });
-        const monthly = dbu + aws;
+        const dbu = result.dbu_monthly ?? 0;
+        const aws = result.aws_monthly ?? 0;
+        const monthly = result.monthly_cost ?? dbu + aws;
         const prodMonths = result.months ?? inputs.months ?? 24;
         const factor = result.monthly_growth_factor ?? 1;
         const geomSum = (m: number) =>
           Math.abs(factor - 1) < 1e-12
             ? m * prodMonths
             : (m * (Math.pow(factor, prodMonths) - 1)) / (factor - 1);
-        const totalDbu = geomSum(dbu);
-        const totalAws = geomSum(aws);
-        const totalOverPeriod = totalDbu + totalAws;
-        const finalMonth = monthly * Math.pow(factor, prodMonths - 1);
+        const totalOverPeriod = result.total_cost ?? monthly * prodMonths;
+        void geomSum;
+        const finalMonth =
+          result.final_month_cost ?? monthly * Math.pow(factor, prodMonths - 1);
         const growth = result.annual_data_growth_pct ?? 0;
         return (
           <div className="rounded-lg border border-primary/20 bg-card p-5 space-y-4">
@@ -449,3 +442,4 @@ function Step({
     </li>
   );
 }
+
