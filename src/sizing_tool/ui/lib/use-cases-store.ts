@@ -422,6 +422,19 @@ const emptyWorkloads = (): Record<WorkloadKind, WorkloadState> => ({
   },
 });
 
+/**
+ * Ensure a (possibly partial) persisted `workloads` map has an entry for every
+ * WorkloadKind. Use-cases saved before a workload kind existed (e.g. `aiml`)
+ * come back from Lakebase without that key; the UI reads `workloads.<kind>.enabled`
+ * directly, so a missing kind would throw "Cannot read properties of undefined".
+ * Backfills missing kinds with their disabled defaults; keeps existing kinds as-is.
+ */
+export function normalizeWorkloads(
+  workloads: Partial<Record<WorkloadKind, WorkloadState>> | undefined,
+): Record<WorkloadKind, WorkloadState> {
+  return { ...emptyWorkloads(), ...(workloads ?? {}) };
+}
+
 // --- Store ---
 
 type State = {
@@ -1043,11 +1056,10 @@ function emptyBreakdown(): CostBreakdown {
 
 export function useCaseCost(
   uc: UseCase,
-  fallbackRegion: string,
+  // Region is no longer read here: per-workload results already carry their
+  // backend-computed AWS cost (aws_monthly). Kept for call-site compatibility.
+  _fallbackRegion?: string,
 ): UseCaseCostBreakdown {
-  // Per-use-case region takes precedence; the second arg is a fallback for
-  // backwards compatibility with callers that still pass a global region.
-  const region = uc.region || fallbackRegion;
   const prod = emptyBreakdown();
   const dev = emptyBreakdown();
 

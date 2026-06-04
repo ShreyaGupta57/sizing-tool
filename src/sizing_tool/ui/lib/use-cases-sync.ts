@@ -11,7 +11,11 @@
  */
 
 import { useEffect, useRef } from "react";
-import { useUseCasesStore, type UseCase } from "@/lib/use-cases-store";
+import {
+  normalizeWorkloads,
+  useUseCasesStore,
+  type UseCase,
+} from "@/lib/use-cases-store";
 
 const API = {
   useCases: "/api/use-cases",
@@ -116,7 +120,9 @@ async function hydrate() {
     id: u.id,
     name: u.name,
     region: u.region || "eu-west-2",
-    workloads: u.workloads,
+    // Backfill workload kinds added after this use-case was saved (e.g. aiml),
+    // otherwise the UI throws reading `workloads.aiml.enabled`.
+    workloads: normalizeWorkloads(u.workloads),
   }));
   for (const uc of useCases) knownIds.add(uc.id);
 
