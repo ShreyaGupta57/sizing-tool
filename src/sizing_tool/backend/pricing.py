@@ -291,10 +291,9 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
         WHEN NOT MATCHED THEN INSERT *
     """)
 
-    # --- cpu_training_tiers ---
-    _exec(ws, cfg.warehouse_id, f"DROP TABLE IF EXISTS {_fqn(cfg, 'cpu_training_tiers')}")
+    # --- cpu_training_tiers (insert-only MERGE, like the tables above) ---
     _exec(ws, cfg.warehouse_id, f"""
-        CREATE TABLE {_fqn(cfg, 'cpu_training_tiers')} (
+        CREATE TABLE IF NOT EXISTS {_fqn(cfg, 'cpu_training_tiers')} (
             tier                     STRING NOT NULL,
             label                    STRING NOT NULL,
             instance_family          STRING NOT NULL,
@@ -311,18 +310,20 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
         for t in pricing_seed.CPU_TRAINING_TIERS
     )
     _exec(ws, cfg.warehouse_id, f"""
-        INSERT INTO {_fqn(cfg, 'cpu_training_tiers')}
-        (tier, label, instance_family, workers_per_run,
-         aws_hourly_per_worker, dbu_per_hour_per_worker, list_dbu_price)
-        VALUES {cpu_train_values}
+        MERGE INTO {_fqn(cfg, 'cpu_training_tiers')} AS t
+        USING (
+            SELECT * FROM VALUES
+            {cpu_train_values}
+            AS v(tier, label, instance_family, workers_per_run,
+                 aws_hourly_per_worker, dbu_per_hour_per_worker, list_dbu_price)
+        ) AS s
+        ON t.tier = s.tier
+        WHEN NOT MATCHED THEN INSERT *
     """)
 
-    # --- gpu_training_tiers ---
-    # ML pricing has no customer discount. Drop the legacy table so existing
-    # deployments with `barclays_discount` are reseeded fresh from code.
-    _exec(ws, cfg.warehouse_id, f"DROP TABLE IF EXISTS {_fqn(cfg, 'gpu_training_tiers')}")
+    # --- gpu_training_tiers (insert-only MERGE) ---
     _exec(ws, cfg.warehouse_id, f"""
-        CREATE TABLE {_fqn(cfg, 'gpu_training_tiers')} (
+        CREATE TABLE IF NOT EXISTS {_fqn(cfg, 'gpu_training_tiers')} (
             tier                  STRING NOT NULL,
             label                 STRING NOT NULL,
             gpu_model             STRING NOT NULL,
@@ -340,16 +341,20 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
         for t in pricing_seed.GPU_TRAINING_TIERS
     )
     _exec(ws, cfg.warehouse_id, f"""
-        INSERT INTO {_fqn(cfg, 'gpu_training_tiers')}
-        (tier, label, gpu_model, instance_family, gpus_per_instance,
-         aws_hourly_per_gpu, dbu_per_hour_per_gpu, list_dbu_price)
-        VALUES {train_values}
+        MERGE INTO {_fqn(cfg, 'gpu_training_tiers')} AS t
+        USING (
+            SELECT * FROM VALUES
+            {train_values}
+            AS v(tier, label, gpu_model, instance_family, gpus_per_instance,
+                 aws_hourly_per_gpu, dbu_per_hour_per_gpu, list_dbu_price)
+        ) AS s
+        ON t.tier = s.tier
+        WHEN NOT MATCHED THEN INSERT *
     """)
 
     # --- serving_tiers (CPU + GPU in one table, keyed by (compute, tier)) ---
-    _exec(ws, cfg.warehouse_id, f"DROP TABLE IF EXISTS {_fqn(cfg, 'serving_tiers')}")
     _exec(ws, cfg.warehouse_id, f"""
-        CREATE TABLE {_fqn(cfg, 'serving_tiers')} (
+        CREATE TABLE IF NOT EXISTS {_fqn(cfg, 'serving_tiers')} (
             compute               STRING NOT NULL,
             tier                  STRING NOT NULL,
             label                 STRING NOT NULL,
@@ -368,10 +373,15 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
         for t in serving_seeds
     )
     _exec(ws, cfg.warehouse_id, f"""
-        INSERT INTO {_fqn(cfg, 'serving_tiers')}
-        (compute, tier, label, min_concurrency, max_concurrency,
-         dbu_per_hour_at_max, max_model_gb, list_dbu_price)
-        VALUES {serving_values}
+        MERGE INTO {_fqn(cfg, 'serving_tiers')} AS t
+        USING (
+            SELECT * FROM VALUES
+            {serving_values}
+            AS v(compute, tier, label, min_concurrency, max_concurrency,
+                 dbu_per_hour_at_max, max_model_gb, list_dbu_price)
+        ) AS s
+        ON t.compute = s.compute AND t.tier = s.tier
+        WHEN NOT MATCHED THEN INSERT *
     """)
 
 
