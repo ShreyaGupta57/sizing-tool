@@ -45,7 +45,8 @@ class ClusterShapeSeed(NamedTuple):
 AWS_REGIONS: list[RegionSeed] = [
     RegionSeed("af-south-1",     "Africa (Cape Town)",        0.8200, 1.6400, 3.2800, 6.5600),
     RegionSeed("ap-east-1",      "Asia Pacific (Hong Kong)",  0.8240, 1.6480, 3.2960, 6.5920),
-    RegionSeed("ap-east-2",      "Asia Pacific (Taipei)",     0.7080, 1.4160, 2.8320, 5.6640),
+    # ap-east-2 (Taipei) intentionally omitted — AWS does not offer the i3
+    # family in that region, so any quote here would be invalid.
     RegionSeed("ap-northeast-1", "Asia Pacific (Tokyo)",      0.7320, 1.4640, 2.9280, 5.8560),
     RegionSeed("ap-northeast-2", "Asia Pacific (Seoul)",      0.7320, 1.4640, 2.9280, 5.8560),
     RegionSeed("ap-northeast-3", "Asia Pacific (Osaka)",      0.7320, 1.4640, 2.9280, 5.8560),

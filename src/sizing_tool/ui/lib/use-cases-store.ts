@@ -288,6 +288,10 @@ type State = {
   useCases: UseCase[];
   region: string;
   hasSeededExample: boolean;
+  /** True once `useLakebaseSync` has pulled the user's saved state from
+   *  Lakebase. Components that auto-seed should wait for this so they don't
+   *  race the hydration. */
+  hydrated: boolean;
 };
 
 type Actions = {
@@ -325,6 +329,7 @@ export const useUseCasesStore = create<State & Actions>()(
       useCases: [],
       region: DEFAULT_REGION,
       hasSeededExample: false,
+      hydrated: false,
 
       setRegion: (code) => set({ region: code }),
 
@@ -803,10 +808,12 @@ export function useCaseCost(
   ) {
     const r = uc.workloads.etl.etlResult;
     const i = uc.workloads.etl.etlInputs;
-    etlMonthly = r.monthly_cost;
+    etlMonthly = r.monthly_cost ?? 0;
     etlMonths = i.months ?? 24;
-    prod.dbu += r.dbu_monthly;
-    prod.aws += r.aws_monthly;
+    // Older results pre-date the dbu_monthly/aws_monthly split. Fall back to
+    // 0 so the rollup doesn't poison with NaN; users can recalculate to refresh.
+    prod.dbu += r.dbu_monthly ?? 0;
+    prod.aws += r.aws_monthly ?? 0;
   }
 
   // SQL Analytics production: DBU side has Barclays discount baked in;
@@ -815,10 +822,10 @@ export function useCaseCost(
   let sqlMonths = 0;
   if (uc.workloads.sql.enabled && uc.workloads.sql.sqlResult) {
     const sqlR = uc.workloads.sql.sqlResult;
-    sqlMonthly = sqlR.monthly_cost;
-    sqlMonths = sqlR.months;
-    prod.dbu += sqlR.dbu_monthly;
-    prod.aws += sqlR.aws_monthly;
+    sqlMonthly = sqlR.monthly_cost ?? 0;
+    sqlMonths = sqlR.months ?? 0;
+    prod.dbu += sqlR.dbu_monthly ?? 0;
+    prod.aws += sqlR.aws_monthly ?? 0;
   }
 
   // BI Live (same shape as SQL prod)
@@ -830,10 +837,10 @@ export function useCaseCost(
     uc.workloads.bi.biLiveResult
   ) {
     const r = uc.workloads.bi.biLiveResult;
-    biLiveMonthly = r.monthly_cost;
-    biLiveMonths = r.months;
-    prod.dbu += r.dbu_monthly;
-    prod.aws += r.aws_monthly;
+    biLiveMonthly = r.monthly_cost ?? 0;
+    biLiveMonths = r.months ?? 0;
+    prod.dbu += r.dbu_monthly ?? 0;
+    prod.aws += r.aws_monthly ?? 0;
   }
 
   // BI Daily (refresh batch)
@@ -845,10 +852,10 @@ export function useCaseCost(
     uc.workloads.bi.biDailyResult
   ) {
     const r = uc.workloads.bi.biDailyResult;
-    biDailyMonthly = r.monthly_cost;
-    biDailyMonths = r.months;
-    prod.dbu += r.dbu_monthly;
-    prod.aws += r.aws_monthly;
+    biDailyMonthly = r.monthly_cost ?? 0;
+    biDailyMonths = r.months ?? 0;
+    prod.dbu += r.dbu_monthly ?? 0;
+    prod.aws += r.aws_monthly ?? 0;
   }
 
   prod.monthly = etlMonthly + sqlMonthly + biLiveMonthly + biDailyMonthly;
@@ -870,10 +877,12 @@ export function useCaseCost(
   ) {
     const r = uc.workloads.etl.etlDevResult;
     const i = uc.workloads.etl.etlDevInputs;
-    etlDevMonthly = r.monthly_cost;
+    // Pre-schema-change results don't have monthly_cost/aws_monthly. Fall
+    // back to monthly_dbu_cost for the total and 0 for AWS so we don't NaN.
+    etlDevMonthly = r.monthly_cost ?? r.monthly_dbu_cost ?? 0;
     etlDevMonths = i.months ?? 6;
-    dev.dbu += r.monthly_dbu_cost;
-    dev.aws += r.aws_monthly;
+    dev.dbu += r.monthly_dbu_cost ?? 0;
+    dev.aws += r.aws_monthly ?? 0;
   }
 
   // SQL Development
@@ -885,10 +894,10 @@ export function useCaseCost(
     uc.workloads.sql.sqlDevResult
   ) {
     const r = uc.workloads.sql.sqlDevResult;
-    sqlDevMonthly = r.monthly_cost;
-    sqlDevMonths = r.months;
-    dev.dbu += r.dbu_monthly;
-    dev.aws += r.aws_monthly;
+    sqlDevMonthly = r.monthly_cost ?? 0;
+    sqlDevMonths = r.months ?? 0;
+    dev.dbu += r.dbu_monthly ?? 0;
+    dev.aws += r.aws_monthly ?? 0;
   }
 
   // BI Development (reuses SQL dev shape)
@@ -900,10 +909,10 @@ export function useCaseCost(
     uc.workloads.bi.biDevResult
   ) {
     const r = uc.workloads.bi.biDevResult;
-    biDevMonthly = r.monthly_cost;
-    biDevMonths = r.months;
-    dev.dbu += r.dbu_monthly;
-    dev.aws += r.aws_monthly;
+    biDevMonthly = r.monthly_cost ?? 0;
+    biDevMonths = r.months ?? 0;
+    dev.dbu += r.dbu_monthly ?? 0;
+    dev.aws += r.aws_monthly ?? 0;
   }
 
   dev.monthly = etlDevMonthly + sqlDevMonthly + biDevMonthly;

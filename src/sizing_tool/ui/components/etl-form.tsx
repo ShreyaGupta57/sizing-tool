@@ -181,18 +181,19 @@ export function EtlForm({
       </form>
 
       {result && (() => {
-        const dbu = result.dbu_monthly;
-        const aws = result.aws_monthly;
-        const monthly = result.monthly_cost;
+        const dbu = result.dbu_monthly ?? 0;
+        const aws = result.aws_monthly ?? 0;
+        const monthly = result.monthly_cost ?? dbu + aws;
         const prodMonths = result.months ?? inputs.months ?? 24;
         const factor = result.monthly_growth_factor ?? 1;
         const geomSum = (m: number) =>
           Math.abs(factor - 1) < 1e-12
             ? m * prodMonths
             : (m * (Math.pow(factor, prodMonths) - 1)) / (factor - 1);
-        const totalOverPeriod = result.total_cost;
+        const totalOverPeriod = result.total_cost ?? monthly * prodMonths;
         void geomSum;
-        const finalMonth = result.final_month_cost;
+        const finalMonth =
+          result.final_month_cost ?? monthly * Math.pow(factor, prodMonths - 1);
         const growth = result.annual_data_growth_pct ?? 0;
         return (
           <div className="rounded-lg border border-primary/20 bg-card p-5 space-y-4">

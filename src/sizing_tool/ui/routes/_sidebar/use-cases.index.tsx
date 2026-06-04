@@ -52,6 +52,7 @@ function UseCasesList() {
   const region = useUseCasesStore((s) => s.region);
   const setRegion = useUseCasesStore((s) => s.setRegion);
   const hasSeededExample = useUseCasesStore((s) => s.hasSeededExample);
+  const hydrated = useUseCasesStore((s) => s.hydrated);
   const seedExample = useUseCasesStore((s) => s.seedExample);
   const setEtlResult = useUseCasesStore((s) => s.setEtlResult);
   const setEtlDevResult = useUseCasesStore((s) => s.setEtlDevResult);
@@ -62,11 +63,14 @@ function UseCasesList() {
   const [newName, setNewName] = useState("");
   const seedRanRef = useRef(false);
 
-  // Whenever the user has zero use cases, seed an example so they always land
-  // on a populated app instead of a blank slate. Re-runs after a "delete all"
-  // too. `hasSeededExample` is still tracked for analytics but no longer gates.
+  // Wait until Lakebase hydration is done, then if the user has zero use
+  // cases seed an example so they land on a populated app instead of a blank
+  // slate. Gating on `hydrated` avoids racing the hydration: without it the
+  // effect fires on first render (when useCases is empty pre-hydration) and
+  // creates a duplicate.
   useEffect(() => {
     if (seedRanRef.current) return;
+    if (!hydrated) return;
     if (useCases.length > 0) return;
     seedRanRef.current = true;
     const id = seedExample();
@@ -79,8 +83,8 @@ function UseCasesList() {
     const biLive = uc.workloads.bi.biLiveInputs!;
     const biDaily = uc.workloads.bi.biDailyInputs!;
     const ucRegion = uc.region || region;
-    estimateEtl(etl).then((r) => setEtlResult(id, r.data)).catch(() => {});
-    estimateEtlDev(etlDev).then((r) => setEtlDevResult(id, r.data)).catch(() => {});
+    estimateEtl({ ...etl, region: ucRegion }).then((r) => setEtlResult(id, r.data)).catch(() => {});
+    estimateEtlDev({ ...etlDev, region: ucRegion }).then((r) => setEtlDevResult(id, r.data)).catch(() => {});
     estimateSql({ ...sql, region: ucRegion }).then((r) => setSqlResult(id, r.data)).catch(() => {});
     estimateSql({ ...biLive, region: ucRegion })
       .then((r) => setBiLiveResult(id, r.data))
@@ -89,6 +93,7 @@ function UseCasesList() {
       .then((r) => setBiDailyResult(id, r.data))
       .catch(() => {});
   }, [
+    hydrated,
     hasSeededExample,
     useCases.length,
     region,

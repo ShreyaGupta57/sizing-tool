@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
   BarChart3,
+  Brain,
   Database,
   Trash2,
   Workflow,
@@ -82,6 +83,8 @@ function UseCaseDetail() {
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(useCase?.name ?? "");
+  // AI/ML is a "coming soon" placeholder — toggled locally, no backend.
+  const [aimlToggled, setAimlToggled] = useState(false);
 
   if (!useCase) {
     return (
@@ -173,7 +176,7 @@ function UseCaseDetail() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {(["etl", "sql", "bi"] as WorkloadKind[]).map((k) => {
               const enabled = useCase.workloads[k].enabled;
               return (
@@ -192,24 +195,39 @@ function UseCaseDetail() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setAimlToggled((v) => !v)}
+              className={`flex items-center gap-2 rounded-lg border p-3 text-sm transition-colors ${
+                aimlToggled
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-border text-muted-foreground hover:border-primary/60"
+              }`}
+            >
+              <Brain className="h-5 w-5" />
+              <span className="font-medium">AI / ML</span>
+            </button>
           </div>
         </CardContent>
       </Card>
 
       {(useCase.workloads.etl.enabled ||
         useCase.workloads.sql.enabled ||
-        useCase.workloads.bi.enabled) && (
+        useCase.workloads.bi.enabled ||
+        aimlToggled) && (
         <Tabs
           defaultValue={
             useCase.workloads.etl.enabled
               ? "etl"
               : useCase.workloads.sql.enabled
                 ? "sql"
-                : "bi"
+                : useCase.workloads.bi.enabled
+                  ? "bi"
+                  : "aiml"
           }
           className="space-y-6"
         >
-          <TabsList className="grid grid-cols-3 w-full">
+          <TabsList className="grid grid-cols-4 w-full">
             <TabsTrigger value="etl" disabled={!useCase.workloads.etl.enabled}>
               <Workflow className="h-4 w-4 mr-2" /> ETL
             </TabsTrigger>
@@ -218,6 +236,9 @@ function UseCaseDetail() {
             </TabsTrigger>
             <TabsTrigger value="bi" disabled={!useCase.workloads.bi.enabled}>
               <BarChart3 className="h-4 w-4 mr-2" /> BI
+            </TabsTrigger>
+            <TabsTrigger value="aiml" disabled={!aimlToggled}>
+              <Brain className="h-4 w-4 mr-2" /> AI / ML
             </TabsTrigger>
           </TabsList>
 
@@ -497,6 +518,36 @@ function UseCaseDetail() {
           </Card>
         </>
       )}
+          </TabsContent>
+
+          <TabsContent value="aiml" className="space-y-6">
+            <Card className="border-primary/20">
+              <CardHeader className="flex flex-row items-center gap-3">
+                <Brain className="h-6 w-6 text-primary" />
+                <div>
+                  <CardTitle>AI / ML sizing</CardTitle>
+                  <CardDescription>
+                    Coming soon
+                  </CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="text-sm text-muted-foreground space-y-3">
+                <p>
+                  Sizing for Model Training (GPU + CPU) and Model Serving
+                  (real-time + batch) is in development. It will support:
+                </p>
+                <ul className="list-disc pl-6 space-y-1">
+                  <li>Classical ML on CPU Jobs Compute (XGBoost, sklearn, LightGBM)</li>
+                  <li>Deep Learning + LLM fine-tuning on GPU (A10G, A100, H100)</li>
+                  <li>Real-time Model Serving endpoints sized by QPS &amp; latency</li>
+                  <li>Batch inference jobs sized by records &amp; per-record latency</li>
+                </ul>
+                <p className="text-xs italic">
+                  Excluded from this release while pricing and tier mappings
+                  are finalised with the customer.
+                </p>
+              </CardContent>
+            </Card>
           </TabsContent>
 
         </Tabs>

@@ -145,9 +145,14 @@ def _exec(ws: WorkspaceClient, warehouse_id: str, sql: str) -> list[list[str]]:
 
 
 def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
-    """Create catalog.schema + three tables if they don't exist, then upsert seed rows.
+    """Create catalog.schema + tables if they don't exist, then insert any
+    seed rows that are missing.
 
-    All statements are idempotent so re-runs are safe.
+    The MERGE clauses only INSERT new rows (no WHEN MATCHED UPDATE), so once
+    a row exists in UC it is the source of truth — manual edits to the
+    pricing tables in Unity Catalog will survive across app restarts and
+    take precedence over `pricing_seed.py`. To force a refresh from the seed,
+    delete the offending UC rows (or the whole table) and restart the app.
     """
     schema_fqn = f"{_qident(cfg.catalog)}.{_qident(cfg.schema_name)}"
     _exec(ws, cfg.warehouse_id, f"CREATE SCHEMA IF NOT EXISTS {schema_fqn}")
@@ -177,7 +182,6 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
                  i3_4xlarge_hourly_usd, i3_8xlarge_hourly_usd, i3_16xlarge_hourly_usd)
         ) AS s
         ON t.region_code = s.region_code
-        WHEN MATCHED THEN UPDATE SET *
         WHEN NOT MATCHED THEN INSERT *
     """)
 
@@ -206,7 +210,6 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
                  barclays_discount, cost_per_hour)
         ) AS s
         ON t.warehouse_size = s.warehouse_size
-        WHEN MATCHED THEN UPDATE SET *
         WHEN NOT MATCHED THEN INSERT *
     """)
 
@@ -230,7 +233,6 @@ def _bootstrap_schema(ws: WorkspaceClient, cfg: PricingConfig) -> None:
             AS v(warehouse_size, driver_instance, workers)
         ) AS s
         ON t.warehouse_size = s.warehouse_size
-        WHEN MATCHED THEN UPDATE SET *
         WHEN NOT MATCHED THEN INSERT *
     """)
 

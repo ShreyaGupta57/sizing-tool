@@ -173,7 +173,7 @@ export function EtlDevForm({
                 Databricks (All Purpose, $0.50/DBU)
               </dt>
               <dd className="font-mono text-lg">
-                {usd(result.monthly_dbu_cost)}
+                {usd(result.monthly_dbu_cost ?? 0)}
               </dd>
             </div>
             <div>

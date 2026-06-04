@@ -1,5 +1,19 @@
-command: ["uvicorn", "sizing_tool.backend.app:app", "--workers", "2"]
+# Single worker: the FastAPI lifespan bootstraps pricing tables on startup
+# via MERGE INTO. Running >1 uvicorn worker races those MERGEs and trips
+# Delta concurrent-write conflicts. Sizing-tool traffic is low-volume so
+# one worker is plenty.
+command: ["uvicorn", "sizing_tool.backend.app:app", "--workers", "1"]
 
 env:
   - name: "DATABRICKS_SQL_WAREHOUSE_ID"
     valueFrom: "sql_warehouse"
+  # Where the pricing tables live in Unity Catalog. The app's service
+  # principal needs USE CATALOG + CREATE SCHEMA on this catalog. Change these
+  # values for a different deployment (or grant the SP rights on `main`).
+  - name: "SIZING_TOOL_PRICING_CATALOG"
+    value: "shreya_serverless_catalog"
+  - name: "SIZING_TOOL_PRICING_SCHEMA"
+    value: "sizing_tool"
+  # Required by Lakebase DatabaseConfig at startup.
+  - name: "PGAPPNAME"
+    value: "sizing-tool"
