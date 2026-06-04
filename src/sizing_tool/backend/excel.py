@@ -38,6 +38,7 @@ from typing import cast
 
 from .models import EtlDevSizingIn, EtlSizingIn
 from .sql_sizing import BiDailyInputs, SqlDevSizingIn, SqlSizingIn
+from .aiml_sizing import ModelServingIn, ModelTrainingIn
 from .pricing import WarehouseSize, get_pricing
 from .regions import DEFAULT_REGION, region_label  # noqa: F401
 
@@ -70,6 +71,12 @@ class ExportUseCase(BaseModel):
     bi_daily_inputs: Optional[BiDailyInputs] = None
     bi_dev_enabled: bool = False
     bi_dev_inputs: Optional[SqlDevSizingIn] = None
+    # AI / ML
+    aiml_enabled: bool = False
+    aiml_training_enabled: bool = False
+    aiml_training_inputs: Optional[ModelTrainingIn] = None
+    aiml_serving_enabled: bool = False
+    aiml_serving_inputs: Optional[ModelServingIn] = None
 
 
 class ExportRequest(BaseModel):

@@ -57,14 +57,19 @@ export interface EtlDevSizingIn {
     developers: number;
     hours_per_day: number;
     months?: number;
+    region?: string;
 }
 export interface EtlDevSizingOut {
+    aws_hourly_per_node: number;
+    aws_monthly: number;
     cluster_dbu_per_hour: number;
     dbus_per_month: number;
     developers: number;
+    monthly_cost: number;
     monthly_dbu_cost: number;
     months: number;
     num_clusters: number;
+    total_cost: number;
     total_dbu_cost: number;
     total_dbu_per_hour: number;
     workers_per_cluster: number;
@@ -76,13 +81,17 @@ export interface EtlSizingIn {
     jobs_per_day: number;
     months?: number;
     production_days_per_month: number;
+    region?: string;
     runtime_sla_minutes?: number | null;
 }
 export interface EtlSizingOut {
     annual_data_growth_pct: number;
+    aws_hourly_per_node: number;
+    aws_monthly: number;
     chosen_workers: number;
     cluster_dbu_per_hour: number;
     complexity_seconds: number;
+    dbu_monthly: number;
     dbus_per_month: number;
     dbus_per_run: number;
     final_month_cost: number;
