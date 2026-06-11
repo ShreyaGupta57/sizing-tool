@@ -26,10 +26,10 @@
     "@opentelemetry/resources": "^2.7.1",
     "@opentelemetry/sdk-logs": "^0.218.0",
     "@tailwindcss/vite": "^4.3.0",
-    "@tanstack/router-generator": "^1.167.10",
-    "@tanstack/router-plugin": "^1.168.11",
+    "@tanstack/router-generator": "^1.167.12",
+    "@tanstack/router-plugin": "^1.168.13",
     "@types/uuid": "^11.0.0",
     "@vitejs/plugin-react": "^6.0.2",
-    "vite": "^8.0.14"
+    "vite": "^8.0.16"
   }
 }
